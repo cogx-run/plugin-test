@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>事件总线</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "事件总线",
+        "description": "测试 cogx.on / off / emit 与宿主保留事件",
+        "version": "1.0.0",
+        "keywords": ["demo", "events"],
+        "defaultMode": "dock"
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 事件总线
+
+      - 订阅 `demo-ping`、`demo-bin`、`visibility-change`、`instance-change`
+      - 广播 JSON 事件 `demo-ping` 或二进制事件 `demo-bin`，也可定向发送给同源 `mount-api-storage`
+      - 尝试发送宿主保留事件 `visibility-change`，应被拒绝
+      - 支持取消订阅与重新订阅
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 10px; font-size: 18px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+      input { flex: 1 1 160px; min-width: 120px; border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 6px 10px; font-size: 13px; background: var(--background, #fff); color: var(--foreground, #111); }
+      button { border: 1px solid var(--border, #ccc); background: var(--primary, #222); color: var(--primary-foreground, #fff); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+      button.ghost { background: var(--muted, #f2f2f2); color: var(--foreground, #111); }
+      .status { margin-bottom: 10px; font-size: 12px; color: var(--muted-foreground, #666); }
+      pre { margin: 0; padding: 10px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; min-height: 140px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <h1>事件总线</h1>
+    <p class="status" id="status">正在初始化…</p>
+    <div class="row">
+      <input id="message" value="来自事件总线的问候" />
+      <button id="broadcast">广播 demo-ping</button>
+      <button id="binary" class="ghost">广播二进制 demo-bin</button>
+      <button id="target" class="ghost">定向发给 mount-api-storage</button>
+    </div>
+    <div class="row">
+      <button id="toggle" class="ghost">取消订阅</button>
+      <button id="reserved" class="ghost">发送保留事件（应失败）</button>
+      <button id="clear" class="ghost">清空日志</button>
+    </div>
+    <pre id="log"></pre>
+    <script>
+      (() => {
+        const api = window.cogx;
+        const $ = (id) => document.getElementById(id);
+        const lines = [];
+        const log = (line) => {
+          lines.unshift(`[${new Date().toLocaleTimeString()}] ${line}`);
+          lines.length = Math.min(lines.length, 30);
+          $("log").textContent = lines.join("\n");
+        };
+        if (!api) {
+          $("status").textContent = "请在 CogX 中运行本插件";
+          return;
+        }
+        let subscriptionId = null;
+        let visible = true;
+        const renderStatus = () => {
+          $("status").textContent = `${api.instance.pluginId} · 订阅 ${subscriptionId === null ? "已关闭" : `#${subscriptionId}`} · 页面${visible ? "可见" : "隐藏"}`;
+          $("toggle").textContent = subscriptionId === null ? "重新订阅" : "取消订阅";
+        };
+        const subscribe = async () => {
+          if (subscriptionId !== null) return;
+          const result = await api.on({
+            event: ["demo-ping", "demo-bin", "visibility-change", "instance-change"],
+            handler: ({ event, sender, data }) => {
+              if (event === "visibility-change") {
+                visible = Boolean(data && data.visible);
+                renderStatus();
+                log(`页面可见性变化: ${visible}`);
+                return;
+              }
+              if (data instanceof ArrayBuffer) {
+                log(`收到 ${event}（来自 ${sender}）二进制 ${data.byteLength} 字节: ${Array.from(new Uint8Array(data)).join(",")}`);
+                return;
+              }
+              log(`收到 ${event}（来自 ${sender}）: ${JSON.stringify(data)}`);
+            },
+          });
+          subscriptionId = result.id;
+          renderStatus();
+          log(`已订阅，id=${subscriptionId}`);
+        };
+        const unsubscribe = async () => {
+          if (subscriptionId === null) return;
+          await api.off({ id: subscriptionId });
+          log(`已取消订阅 id=${subscriptionId}`);
+          subscriptionId = null;
+          renderStatus();
+        };
+        const payload = () => ({
+          text: $("message").value,
+          from: api.instance.pluginId,
+          at: Date.now(),
+        });
+        $("broadcast").addEventListener("click", async () => {
+          await api.emit({ event: "demo-ping", data: payload() });
+          log("已广播 demo-ping");
+        });
+        $("binary").addEventListener("click", async () => {
+          const bytes = new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253]);
+          await api.emit({ event: "demo-bin", data: bytes.buffer });
+          log("已广播二进制事件 demo-bin");
+        });
+        $("target").addEventListener("click", async () => {
+          await api.emit({
+            event: "demo-ping",
+            targets: ["mount-api-storage"],
+            data: payload(),
+          });
+          log("已定向发送给同源插件 mount-api-storage");
+        });
+        $("toggle").addEventListener("click", async () => {
+          if (subscriptionId === null) await subscribe();
+          else await unsubscribe();
+        });
+        $("reserved").addEventListener("click", async () => {
+          try {
+            await api.emit({ event: "visibility-change", data: { visible: true } });
+            log("意外成功：宿主保留事件不应允许发送");
+          } catch (err) {
+            log(`按预期被拒绝: ${err.code} ${err.message}`);
+          }
+        });
+        $("clear").addEventListener("click", () => {
+          lines.length = 0;
+          $("log").textContent = "";
+        });
+        subscribe().catch((err) => log(`${err.code}: ${err.message}`));
+      })();
+    </script>
+  </body>
+</html>

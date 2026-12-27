@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>配置表单</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "配置表单",
+        "description": "测试 cogx.config 与 config-change 事件，覆盖整数、布尔、单选、多选与多值输入",
+        "version": "1.0.0",
+        "keywords": ["demo", "config"],
+        "defaultMode": "dock",
+        "config": {
+          "greeting": {
+            "type": "string",
+            "title": "问候语",
+            "default": "你好，CogX"
+          },
+          "fontSize": {
+            "type": "integer",
+            "title": "预览字号",
+            "default": 16,
+            "minimum": 10,
+            "maximum": 28
+          },
+          "accent": {
+            "type": "boolean",
+            "title": "强调色底纹",
+            "default": true
+          },
+          "layout": {
+            "type": "string",
+            "title": "布局",
+            "enum": ["card", "plain", "compact"],
+            "default": "card"
+          },
+          "badges": {
+            "type": "array",
+            "title": "显示徽标",
+            "items": { "type": "string", "enum": ["storage", "timer", "window"] },
+            "minItems": 1,
+            "maxItems": 3,
+            "default": ["storage", "timer"]
+          },
+          "tags": {
+            "type": "array",
+            "title": "自定义标签",
+            "items": { "type": "string" },
+            "default": ["demo"]
+          }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 配置表单
+
+      在控制中心的「作品配置」里修改各项设置，页面会收到 `config-change` 并即时更新预览；下方同时展示当前生效的 `cogx.config` 原始值。
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 10px; font-size: 18px; }
+      .preview { border: 1px solid var(--border, #ddd); border-radius: 10px; padding: 14px; margin-bottom: 10px; background: var(--card, #fff); }
+      .preview.compact { padding: 8px; }
+      .preview.plain { border: none; background: transparent; padding: 4px 0; }
+      .preview.accent { background: linear-gradient(135deg, var(--accent, #eef), var(--card, #fff)); }
+      .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--primary, #222); color: var(--primary-foreground, #fff); }
+      .tags { margin-top: 6px; font-size: 12px; color: var(--muted-foreground, #666); }
+      pre { margin: 0; padding: 10px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+      .event { margin-top: 8px; font-size: 12px; color: var(--muted-foreground, #666); }
+    </style>
+  </head>
+  <body>
+    <h1>配置表单</h1>
+    <div class="preview" id="preview">
+      <div id="greeting" style="font-weight: 600"></div>
+      <div class="badges" id="badges"></div>
+      <div class="tags" id="tags"></div>
+    </div>
+    <pre id="raw"></pre>
+    <div class="event" id="event">等待 config-change…</div>
+    <script>
+      (() => {
+        const api = window.cogx;
+        const $ = (id) => document.getElementById(id);
+        if (!api) {
+          $("event").textContent = "请在 CogX 中运行本插件";
+          return;
+        }
+        const render = () => {
+          const config = api.config;
+          const preview = $("preview");
+          preview.className = `preview ${config.layout || "card"}${config.accent ? " accent" : ""}`;
+          $("greeting").textContent = String(config.greeting ?? "");
+          $("greeting").style.fontSize = `${Number(config.fontSize) || 16}px`;
+          const badges = $("badges");
+          badges.innerHTML = "";
+          for (const item of config.badges || []) {
+            const el = document.createElement("span");
+            el.className = "badge";
+            el.textContent = String(item);
+            badges.appendChild(el);
+          }
+          const tags = (config.tags || []).join("、");
+          $("tags").textContent = tags ? `标签：${tags}` : "没有自定义标签";
+          $("raw").textContent = JSON.stringify(config, null, 2);
+        };
+        render();
+        api
+          .on({
+            event: "config-change",
+            handler: ({ data }) => {
+              $("event").textContent = `config-change: ${JSON.stringify(data && data.changes)}`;
+              render();
+            },
+          })
+          .catch((err) => {
+            $("event").textContent = `${err.code}: ${err.message}`;
+          });
+      })();
+    </script>
+  </body>
+</html>

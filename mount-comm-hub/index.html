@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>唤醒与通信中枢</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "唤醒与通信中枢",
+        "description": "测试 cogx.plugin.run 唤醒插件，以及定向事件与广播事件的跨插件通信",
+        "version": "1.0.0",
+        "keywords": ["demo", "api", "events", "plugin"],
+        "defaultMode": "dock"
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 唤醒与通信中枢
+
+      - `cogx.plugin.run({ target: "mount-comm-peer" })` 用同源插件名唤醒通信对端
+      - 用完整插件标识 `mount-xxx.mount-comm-peer` 再次唤醒，验证精确标识路径
+      - `cogx.emit({ event: "comm-ping", targets: ["mount-comm-peer"] })` 定向发送，对端回复 `comm-pong`
+      - 广播 `comm-broadcast`，并订阅 `comm-peer-ready` 观察对端启动通知
+      - 唤醒不存在插件与唤醒 `mount-api-storage`，分别验证错误路径与第三方插件唤醒
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 10px; font-size: 18px; }
+      .card { border: 1px solid var(--border, #ddd); background: var(--card, #fff); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+      .kv { display: grid; grid-template-columns: 120px 1fr; gap: 3px 8px; font-size: 12px; }
+      .kv span:nth-child(odd) { color: var(--muted-foreground, #666); }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+      button { border: 1px solid var(--border, #ccc); background: var(--primary, #222); color: var(--primary-foreground, #fff); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+      button.ghost { background: var(--muted, #f2f2f2); color: var(--foreground, #111); }
+      pre { margin: 0; padding: 10px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; min-height: 170px; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <h1>唤醒与通信中枢</h1>
+    <div class="card">
+      <div class="kv" id="identity"></div>
+    </div>
+    <div class="row">
+      <button id="wakeName">按插件名唤醒对端</button>
+      <button id="wakeFull" class="ghost">按完整标识唤醒对端</button>
+      <button id="wakeStorage" class="ghost">唤醒存储插件</button>
+      <button id="wakeMissing" class="ghost">唤醒不存在插件（应失败）</button>
+    </div>
+    <div class="row">
+      <button id="ping">定向 ping 对端</button>
+      <button id="broadcast" class="ghost">广播 comm-broadcast</button>
+      <button id="clear" class="ghost">清空日志</button>
+    </div>
+    <pre id="log">准备就绪</pre>
+    <script>
+      (() => {
+        const api = window.cogx;
+        const $ = (id) => document.getElementById(id);
+        const lines = [];
+        const log = (line) => {
+          lines.unshift(`[${new Date().toLocaleTimeString()}] ${line}`);
+          lines.length = Math.min(lines.length, 40);
+          $("log").textContent = lines.join("\n");
+        };
+        if (!api) {
+          $("log").textContent = "请在 CogX 中运行本插件";
+          return;
+        }
+        let round = 0;
+        let pongCount = 0;
+        const peerName = "mount-comm-peer";
+        const peerFullId = api.instance.pluginId.replace(/\.mount-comm-hub$/, `.${peerName}`);
+        const render = () => {
+          const inst = api.instance;
+          const rows = [
+            ["插件标识", inst.pluginId],
+            ["对端完整标识", peerFullId],
+            ["收到回复", String(pongCount)],
+          ];
+          $("identity").innerHTML = "";
+          for (const [name, value] of rows) {
+            const key = document.createElement("span");
+            key.textContent = name;
+            const val = document.createElement("span");
+            val.textContent = String(value);
+            $("identity").appendChild(key);
+            $("identity").appendChild(val);
+          }
+        };
+        const wake = async (label, target) => {
+          try {
+            await api.plugin.run({ target });
+            log(`${label}成功：${target}`);
+          } catch (err) {
+            log(`${label}失败：${err.code} ${err.message}`);
+          }
+        };
+        $("wakeName").addEventListener("click", () => wake("按插件名唤醒", peerName));
+        $("wakeFull").addEventListener("click", () => wake("按完整标识唤醒", peerFullId));
+        $("wakeStorage").addEventListener("click", () => wake("唤醒存储插件", "mount-api-storage"));
+        $("wakeMissing").addEventListener("click", () =>
+          wake("唤醒不存在插件", "mount-not-exist-plugin"),
+        );
+        $("ping").addEventListener("click", async () => {
+          round += 1;
+          try {
+            await api.emit({
+              event: "comm-ping",
+              targets: [peerName],
+              data: { round, from: api.instance.pluginId, at: Date.now() },
+            });
+            log(`已向 ${peerName} 定向发送 comm-ping #${round}`);
+          } catch (err) {
+            log(`发送失败：${err.code} ${err.message}`);
+          }
+        });
+        $("broadcast").addEventListener("click", async () => {
+          round += 1;
+          try {
+            await api.emit({
+              event: "comm-broadcast",
+              data: { round, from: api.instance.pluginId, at: Date.now() },
+            });
+            log(`已广播 comm-broadcast #${round}`);
+          } catch (err) {
+            log(`广播失败：${err.code} ${err.message}`);
+          }
+        });
+        $("clear").addEventListener("click", () => {
+          lines.length = 0;
+          $("log").textContent = "";
+        });
+        render();
+        api
+          .on({
+            event: ["comm-pong", "comm-peer-ready"],
+            handler: ({ event, sender, data }) => {
+              if (event === "comm-pong") {
+                pongCount += 1;
+                render();
+              }
+              log(`收到 ${event}（来自 ${sender}）: ${JSON.stringify(data ?? null)}`);
+            },
+          })
+          .catch((err) => log(`${err.code}: ${err.message}`));
+      })();
+    </script>
+  </body>
+</html>

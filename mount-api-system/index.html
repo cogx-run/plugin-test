@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>通知与确认</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "通知与确认",
+        "description": "测试 cogx.notify、notify-click、cogx.confirm 与 cogx.openUrl",
+        "version": "1.0.0",
+        "keywords": ["demo", "notify", "confirm"],
+        "defaultMode": "dock"
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 通知与确认
+
+      - 发送宿主通知卡，并订阅 `notify-click` 查看点击回传的 `data`
+      - 弹出确认浮窗，展示用户选择结果
+      - 用系统浏览器打开 `https://cogx.run`
+      - 传入 `file://` 地址，验证非法协议被拒绝
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 10px; font-size: 18px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+      button { border: 1px solid var(--border, #ccc); background: var(--primary, #222); color: var(--primary-foreground, #fff); border-radius: 8px; padding: 8px 10px; font-size: 13px; cursor: pointer; }
+      button.ghost { background: var(--muted, #f2f2f2); color: var(--foreground, #111); }
+      pre { margin: 0; padding: 10px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; min-height: 150px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <h1>通知与确认</h1>
+    <div class="grid">
+      <button id="notify">发送通知卡</button>
+      <button id="confirm">弹出确认浮窗</button>
+      <button id="open" class="ghost">打开 cogx.run</button>
+      <button id="badUrl" class="ghost">打开非法地址</button>
+    </div>
+    <pre id="log">准备就绪</pre>
+    <script>
+      (() => {
+        const api = window.cogx;
+        const $ = (id) => document.getElementById(id);
+        const lines = [];
+        const log = (line) => {
+          lines.unshift(`[${new Date().toLocaleTimeString()}] ${line}`);
+          lines.length = Math.min(lines.length, 20);
+          $("log").textContent = lines.join("\n");
+        };
+        if (!api) {
+          $("log").textContent = "请在 CogX 中运行本插件";
+          return;
+        }
+        let round = 0;
+        api
+          .on({
+            event: "notify-click",
+            handler: ({ data }) => log(`通知卡被点击，data=${JSON.stringify(data)}`),
+          })
+          .catch((err) => log(`${err.code}: ${err.message}`));
+        $("notify").addEventListener("click", async () => {
+          round += 1;
+          await api.notify({
+            title: "CogX Demo 通知",
+            body: `这是第 ${round} 条通知，点击通知卡可以回传数据。`,
+            data: { round, from: api.instance.pluginId, at: Date.now() },
+          });
+          log(`已发送第 ${round} 条通知`);
+        });
+        $("confirm").addEventListener("click", async () => {
+          const { confirmed } = await api.confirm({
+            title: "确认测试",
+            message: "选择确认或取消，结果会显示在页面里。",
+            confirmText: "确认",
+            cancelText: "取消",
+          });
+          log(`确认浮窗返回：${confirmed ? "确认" : "取消"}`);
+        });
+        $("open").addEventListener("click", async () => {
+          try {
+            await api.openUrl({ url: "https://cogx.run" });
+            log("已请求系统浏览器打开 https://cogx.run");
+          } catch (err) {
+            log(`${err.code}: ${err.message}`);
+          }
+        });
+        $("badUrl").addEventListener("click", async () => {
+          try {
+            await api.openUrl({ url: "file:///etc/passwd" });
+            log("意外成功：非法协议不应被放行");
+          } catch (err) {
+            log(`按预期被拒绝：${err.code} ${err.message}`);
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

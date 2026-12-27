@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>本地与网络请求</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "本地与网络请求",
+        "description": "测试 cogx.fetch 读取本地文件、404 响应与授权后的出网请求",
+        "version": "1.0.0",
+        "keywords": ["demo", "fetch", "network"],
+        "defaultMode": "dock",
+        "permissions": {
+          "network": [
+            { "host": "api.github.com", "reason": "读取 GitHub Zen 接口返回的一句话" }
+          ]
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 本地与网络请求
+
+      - `cogx.fetch({ url: "./data.json" })` 读取插件目录里的本地 JSON
+      - `cogx.fetch({ url: "./data.json" })` 再调用 `arrayBuffer()` 验证二进制响应体
+      - `cogx.fetch({ url: "./missing.txt" })` 验证本地缺文件返回 404 响应而不是抛错
+      - `cogx.fetch({ url: "https://api.github.com/zen" })` 验证出网授权；未授权时抛 `PERMISSION_DENIED`
+      - 测试带请求体与自定义请求头的 POST 出网请求，以及超时参数触发 `TIMEOUT`
+      - 测试非法协议 `file://` 与禁止请求头 `Host` 被参数校验拒绝
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 10px; font-size: 18px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+      button { border: 1px solid var(--border, #ccc); background: var(--primary, #222); color: var(--primary-foreground, #fff); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+      button.ghost { background: var(--muted, #f2f2f2); color: var(--foreground, #111); }
+      pre { margin: 0; padding: 10px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; min-height: 160px; max-height: 280px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <h1>本地与网络请求</h1>
+    <div class="row">
+      <button id="local">读取本地 data.json</button>
+      <button id="binary" class="ghost">读取本地二进制</button>
+      <button id="missing" class="ghost">读取缺失文件</button>
+      <button id="network" class="ghost">请求 GitHub Zen</button>
+      <button id="post" class="ghost">POST 出网请求</button>
+      <button id="timeout" class="ghost">超时测试</button>
+      <button id="badScheme" class="ghost">非法协议（应失败）</button>
+      <button id="badHeader" class="ghost">禁止请求头（应失败）</button>
+    </div>
+    <pre id="output">准备就绪</pre>
+    <script>
+      (() => {
+        const api = window.cogx;
+        const $ = (id) => document.getElementById(id);
+        const lines = [];
+        const log = (line) => {
+          lines.unshift(`[${new Date().toLocaleTimeString()}] ${line}`);
+          lines.length = Math.min(lines.length, 16);
+          $("output").textContent = lines.join("\n");
+        };
+        if (!api) {
+          $("output").textContent = "请在 CogX 中运行本插件";
+          return;
+        }
+        $("local").addEventListener("click", async () => {
+          try {
+            const response = await api.fetch({ url: "./data.json" });
+            log(`本地请求 status=${response.status} ok=${response.ok}`);
+            if (response.ok) {
+              const data = await response.json();
+              log(`data.json = ${JSON.stringify(data)}`);
+            }
+          } catch (err) {
+            log(`${err.code}: ${err.message}`);
+          }
+        });
+        $("binary").addEventListener("click", async () => {
+          try {
+            const response = await api.fetch({ url: "./data.json" });
+            const bytes = await response.arrayBuffer();
+            log(`本地二进制 status=${response.status} byteLength=${bytes.byteLength}`);
+          } catch (err) {
+            log(`${err.code}: ${err.message}`);
+          }
+        });
+        $("missing").addEventListener("click", async () => {
+          try {
+            const response = await api.fetch({ url: "./missing.txt" });
+            log(`缺失文件返回 status=${response.status} ok=${response.ok}`);
+          } catch (err) {
+            log(`意外抛错：${err.code} ${err.message}`);
+          }
+        });
+        $("post").addEventListener("click", async () => {
+          try {
+            const response = await api.fetch({
+              url: "https://api.github.com/zen",
+              method: "POST",
+              headers: { "Content-Type": "text/plain", "X-Cogx-Demo": "1" },
+              body: "ping from cogx.fetch",
+              timeout: 10000,
+            });
+            log(`POST 请求 status=${response.status} ok=${response.ok} body=${(await response.text()).slice(0, 120)}`);
+          } catch (err) {
+            log(`POST 失败：${err.code} ${err.message}`);
+          }
+        });
+        $("timeout").addEventListener("click", async () => {
+          try {
+            const response = await api.fetch({
+              url: "https://api.github.com/zen",
+              timeout: 1,
+            });
+            log(`超时测试意外返回 status=${response.status}`);
+          } catch (err) {
+            log(`超时测试返回：${err.code} ${err.message}`);
+          }
+        });
+        $("badScheme").addEventListener("click", async () => {
+          try {
+            await api.fetch({ url: "file:///etc/passwd" });
+            log("意外成功：非法协议不应被放行");
+          } catch (err) {
+            log(`按预期被拒绝：${err.code} ${err.message}`);
+          }
+        });
+        $("badHeader").addEventListener("click", async () => {
+          try {
+            await api.fetch({ url: "./data.json", headers: { Host: "example.com" } });
+            log("意外成功：禁止请求头不应被放行");
+          } catch (err) {
+            log(`按预期被拒绝：${err.code} ${err.message}`);
+          }
+        });
+        $("network").addEventListener("click", async () => {
+          try {
+            const response = await api.fetch({
+              url: "https://api.github.com/zen",
+              headers: { Accept: "text/plain" },
+              timeout: 10000,
+            });
+            log(`出网请求 status=${response.status} ok=${response.ok}`);
+            if (response.ok) log(`GitHub Zen：${await response.text()}`);
+          } catch (err) {
+            log(`出网失败：${err.code} ${err.message}`);
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

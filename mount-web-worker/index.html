@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Web Worker 素数计算</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "Web Worker 素数计算",
+        "description": "用独立 Worker 分块计算素数，同时验证主线程动画不被阻塞",
+        "version": "1.0.0",
+        "keywords": ["demo", "worker"],
+        "defaultMode": "dock"
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # Web Worker 素数计算
+
+      - 点击「开始计算」创建 `new Worker("./worker.js")`，按 2.5 万一块统计素数
+      - Worker 持续回传进度，主线程计数动画保持运行，证明计算没有阻塞界面
+      - 点击「终止 Worker」测试 `worker.terminate()`
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 10px; font-size: 18px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+      input { width: 120px; border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 6px 8px; font-size: 13px; background: var(--background, #fff); color: var(--foreground, #111); }
+      button { border: 1px solid var(--border, #ccc); background: var(--primary, #222); color: var(--primary-foreground, #fff); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+      button.ghost { background: var(--muted, #f2f2f2); color: var(--foreground, #111); }
+      .bar { height: 10px; border-radius: 999px; background: var(--muted, #eee); overflow: hidden; margin-bottom: 10px; }
+      .bar > i { display: block; height: 100%; width: 0; background: var(--primary, #333); transition: width 80ms linear; }
+      .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+      .stat { border: 1px solid var(--border, #ddd); background: var(--card, #fff); border-radius: 8px; padding: 8px; text-align: center; font-size: 12px; }
+      .stat b { display: block; font-size: 16px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+      .spinner { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--primary, #333); margin-right: 6px; vertical-align: middle; }
+      pre { margin: 0; padding: 10px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; min-height: 90px; max-height: 180px; overflow: auto; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Web Worker 素数计算</h1>
+    <div class="row">
+      <label for="limit">上限</label>
+      <input id="limit" type="number" min="1000" max="5000000" step="10000" value="300000" />
+      <button id="start">开始计算</button>
+      <button id="stop" class="ghost">终止 Worker</button>
+    </div>
+    <div class="bar"><i id="progress"></i></div>
+    <div class="stats">
+      <div class="stat">已检查到<b id="done">0</b></div>
+      <div class="stat">素数个数<b id="count">0</b></div>
+      <div class="stat">主线程计数<b id="ticks">0</b></div>
+    </div>
+    <pre id="log">主线程心跳会持续跳动，说明界面没有被 Worker 计算阻塞。</pre>
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        let worker = null;
+        let ticks = 0;
+        let startedAt = 0;
+        const log = (line) => {
+          $("log").textContent = `${line}\n${$("log").textContent}`.split("\n").slice(0, 12).join("\n");
+        };
+        setInterval(() => {
+          ticks += 1;
+          $("ticks").textContent = String(ticks);
+        }, 100);
+        const reset = () => {
+          $("progress").style.width = "0%";
+          $("done").textContent = "0";
+          $("count").textContent = "0";
+        };
+        $("start").addEventListener("click", () => {
+          if (worker !== null) {
+            log("已有 Worker 在运行，请先终止");
+            return;
+          }
+          reset();
+          startedAt = performance.now();
+          const limit = Math.max(1000, Number($("limit").value) || 300000);
+          worker = new Worker("./worker.js");
+          worker.onmessage = (event) => {
+            const data = event.data || {};
+            if (data.type === "progress") {
+              $("progress").style.width = `${Math.min(100, (data.done / data.limit) * 100)}%`;
+              $("done").textContent = String(data.done);
+              $("count").textContent = String(data.count);
+              return;
+            }
+            if (data.type === "done") {
+              const cost = Math.round(performance.now() - startedAt);
+              log(`计算完成：≤${limit} 共有 ${data.count} 个素数，最大 ${data.last}，耗时 ${cost}ms`);
+              worker.terminate();
+              worker = null;
+            }
+          };
+          worker.onerror = (event) => {
+            log(`Worker 出错：${event.message || "未知错误"}`);
+            worker.terminate();
+            worker = null;
+          };
+          worker.postMessage({ limit });
+          log(`Worker 已启动，上限 ${limit}`);
+        });
+        $("stop").addEventListener("click", () => {
+          if (worker === null) return;
+          worker.terminate();
+          worker = null;
+          log("Worker 已终止");
+        });
+      })();
+    </script>
+  </body>
+</html>

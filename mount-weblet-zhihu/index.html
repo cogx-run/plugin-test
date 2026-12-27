@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>知乎</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "知乎",
+        "description": "挂载源 Weblet：知乎网页小窗，测试登录态与站内跳转",
+        "version": "1.0.0",
+        "keywords": ["weblet", "zhihu", "知乎"],
+        "defaultMode": "solo",
+        "solo": {
+          "width": 1180,
+          "height": 800,
+          "titlebar": true,
+          "resizable": true
+        },
+        "navbar": true,
+        "weblet": {
+          "url": "https://www.zhihu.com/",
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "stayInWindow": [
+            "zhihu.com",
+            "*.zhihu.com",
+            "zhimg.com",
+            "*.zhimg.com"
+          ]
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 知乎 Weblet
+
+      挂载源 Weblet 测试：知乎站内跳转保留在窗口内，站外链接交给系统浏览器打开。
+    </script>
+  </head>
+  <body></body>
+</html>

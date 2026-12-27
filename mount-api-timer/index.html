@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>宿主定时器</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "宿主定时器",
+        "description": "测试 cogx.timer.every / after / at / clear 与 visibility-change",
+        "version": "1.0.0",
+        "keywords": ["demo", "timer"],
+        "defaultMode": "dock"
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 宿主定时器
+
+      - `cogx.timer.every` 每秒触发，展示 `now`、`elapsed`、`missed`
+      - `cogx.timer.after` 3 秒后一次性触发
+      - `cogx.timer.at` 5 秒后按时间戳触发
+      - `cogx.timer.clear` 清除定时器；隐藏页面后再回来观察 `missed`
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 10px; font-size: 18px; }
+      .clock { font-size: 30px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+      .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+      .stat { border: 1px solid var(--border, #ddd); background: var(--card, #fff); border-radius: 8px; padding: 8px; text-align: center; font-size: 12px; }
+      .stat b { display: block; font-size: 16px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+      button { border: 1px solid var(--border, #ccc); background: var(--primary, #222); color: var(--primary-foreground, #fff); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+      button.ghost { background: var(--muted, #f2f2f2); color: var(--foreground, #111); }
+      pre { margin: 0; padding: 10px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; min-height: 120px; max-height: 220px; overflow: auto; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>宿主定时器</h1>
+    <div class="clock" id="clock">--:--:--</div>
+    <div class="meta">
+      <div class="stat">触发次数<b id="ticks">0</b></div>
+      <div class="stat">elapsed（毫秒）<b id="elapsed">0</b></div>
+      <div class="stat">missed（合并次数）<b id="missed">0</b></div>
+    </div>
+    <div class="row">
+      <button id="start">启动每秒定时</button>
+      <button id="stop" class="ghost">清除每秒定时</button>
+      <button id="after" class="ghost">3 秒后触发</button>
+      <button id="at" class="ghost">5 秒后按时间戳触发</button>
+    </div>
+    <pre id="log">准备就绪</pre>
+    <script>
+      (() => {
+        const api = window.cogx;
+        const $ = (id) => document.getElementById(id);
+        const lines = [];
+        const log = (line) => {
+          lines.unshift(`[${new Date().toLocaleTimeString()}] ${line}`);
+          lines.length = Math.min(lines.length, 16);
+          $("log").textContent = lines.join("\n");
+        };
+        if (!api) {
+          $("log").textContent = "请在 CogX 中运行本插件";
+          return;
+        }
+        let everyId = null;
+        let ticks = 0;
+        const stopEvery = async () => {
+          if (everyId === null) return;
+          await api.timer.clear({ id: everyId });
+          log(`已清除每秒定时 id=${everyId}`);
+          everyId = null;
+        };
+        $("start").addEventListener("click", async () => {
+          if (everyId !== null) return;
+          const result = await api.timer.every({
+            ms: 1000,
+            handler: ({ now, elapsed, missed }) => {
+              ticks += 1;
+              $("clock").textContent = new Date(now).toLocaleTimeString();
+              $("ticks").textContent = String(ticks);
+              $("elapsed").textContent = String(elapsed);
+              $("missed").textContent = String(missed);
+              if (missed > 0) log(`每秒定时合并了 ${missed} 次`);
+            },
+          });
+          everyId = result.id;
+          log(`已启动每秒定时 id=${everyId}`);
+        });
+        $("stop").addEventListener("click", stopEvery);
+        $("after").addEventListener("click", async () => {
+          const result = await api.timer.after({
+            ms: 3000,
+            handler: () => log("after 定时触发（3 秒）"),
+          });
+          log(`已注册 after 定时 id=${result.id}`);
+        });
+        $("at").addEventListener("click", async () => {
+          const time = Date.now() + 5000;
+          const result = await api.timer.at({
+            time,
+            handler: () => log(`at 定时触发（目标 ${new Date(time).toLocaleTimeString()}）`),
+          });
+          log(`已注册 at 定时 id=${result.id}`);
+        });
+        api
+          .on({
+            event: "visibility-change",
+            handler: ({ data }) => log(`页面可见性变化: visible=${Boolean(data && data.visible)}`),
+          })
+          .catch((err) => log(`${err.code}: ${err.message}`));
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>工作区文件</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "工作区文件",
+        "description": "测试 cogx.workspace 读写列表删除与 cogx.requestAuth 授权引导",
+        "version": "1.0.0",
+        "keywords": ["demo", "workspace", "auth"],
+        "defaultMode": "dock",
+        "permissions": {
+          "workspace": [
+            { "access": "read", "reason": "读取工作区 notes 目录里的演示文件" },
+            { "access": "write", "reason": "把演示内容写回工作区 notes 目录" }
+          ]
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 工作区文件
+
+      - 测试 `cogx.workspace.read` / `write` / `list` / `delete` 的文本与二进制读写
+      - 未授权时会抛 `PERMISSION_DENIED`，点击「请求授权」调用 `cogx.requestAuth()`
+      - 删除是软删除，文件会进入工作区回收站
+      - 点击「读取不存在文件」验证 `NOT_FOUND` 错误
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 10px; font-size: 18px; }
+      label { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted-foreground, #666); }
+      input, textarea { width: 100%; border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 6px 10px; font-size: 13px; background: var(--background, #fff); color: var(--foreground, #111); font-family: inherit; }
+      textarea { min-height: 72px; resize: vertical; margin-bottom: 10px; }
+      input { margin-bottom: 10px; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+      button { border: 1px solid var(--border, #ccc); background: var(--primary, #222); color: var(--primary-foreground, #fff); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+      button.ghost { background: var(--muted, #f2f2f2); color: var(--foreground, #111); }
+      pre { margin: 0; padding: 10px; border: 1px solid var(--border, #ddd); border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; min-height: 140px; max-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <h1>工作区文件</h1>
+    <label for="path">文件路径（相对工作区根）</label>
+    <input id="path" value="notes/cogx-demo.md" />
+    <label for="content">写入内容</label>
+    <textarea id="content"># CogX 工作区文件测试
+
+这段内容由 mount-api-workspace 演示插件写入。</textarea>
+    <div class="row">
+      <button id="read">读取</button>
+      <button id="write">写入</button>
+      <button id="list" class="ghost">列出 notes</button>
+      <button id="remove" class="ghost">删除</button>
+      <button id="binWrite" class="ghost">写入二进制</button>
+      <button id="binRead" class="ghost">读取二进制</button>
+      <button id="missing" class="ghost">读取不存在文件</button>
+      <button id="auth" class="ghost">请求授权</button>
+    </div>
+    <pre id="log">准备就绪</pre>
+    <script>
+      (() => {
+        const api = window.cogx;
+        const $ = (id) => document.getElementById(id);
+        const lines = [];
+        const log = (line) => {
+          lines.unshift(`[${new Date().toLocaleTimeString()}] ${line}`);
+          lines.length = Math.min(lines.length, 20);
+          $("log").textContent = lines.join("\n");
+        };
+        if (!api) {
+          $("log").textContent = "请在 CogX 中运行本插件";
+          return;
+        }
+        const handle = async (label, action) => {
+          try {
+            const result = await action();
+            if (result !== undefined) log(`${label} 成功：${JSON.stringify(result)}`);
+            else log(`${label} 成功`);
+          } catch (err) {
+            log(`${label} 失败：${err.code} ${err.message}`);
+            if (err.code === "PERMISSION_DENIED") {
+              log("提示：点击「请求授权」打开授权提示窗，授权后再试");
+            }
+          }
+        };
+        $("read").addEventListener("click", () =>
+          handle("读取", async () => {
+            const result = await api.workspace.read({ path: $("path").value });
+            $("content").value = result.content;
+            return { path: $("path").value, length: result.content.length };
+          }),
+        );
+        $("write").addEventListener("click", () =>
+          handle("写入", () => api.workspace.write({ path: $("path").value, content: $("content").value })),
+        );
+        $("list").addEventListener("click", () =>
+          handle("列出 notes", async () => {
+            const result = await api.workspace.list({ path: "notes" });
+            return result.entries.map((entry) => ({
+              path: entry.path,
+              isDirectory: entry.isDirectory,
+              size: entry.size,
+            }));
+          }),
+        );
+        $("remove").addEventListener("click", () =>
+          handle("删除（软删除）", () => api.workspace.delete({ path: $("path").value })),
+        );
+        $("binWrite").addEventListener("click", () =>
+          handle("写入二进制", async () => {
+            const bytes = new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253]);
+            await api.workspace.write({ path: "notes/payload.bin", content: bytes.buffer });
+            return { path: "notes/payload.bin", bytes: bytes.byteLength };
+          }),
+        );
+        $("binRead").addEventListener("click", () =>
+          handle("读取二进制", async () => {
+            const result = await api.workspace.read({
+              path: "notes/payload.bin",
+              responseType: "binary",
+            });
+            return {
+              byteLength: result.content.byteLength,
+              bytes: Array.from(new Uint8Array(result.content)),
+            };
+          }),
+        );
+        $("missing").addEventListener("click", () =>
+          handle("读取不存在文件", () =>
+            api.workspace.read({ path: "notes/not-exist.txt" }),
+          ),
+        );
+        $("auth").addEventListener("click", () =>
+          handle("请求授权", async () => {
+            await api.requestAuth();
+          }),
+        );
+      })();
+    </script>
+  </body>
+</html>

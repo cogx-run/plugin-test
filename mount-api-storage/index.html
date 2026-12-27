@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>存储计数器</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "存储计数器",
+        "description": "测试 cogx.storage、cogx.config、instance-change 与 config-change",
+        "version": "1.0.0",
+        "keywords": ["demo", "storage", "config"],
+        "defaultMode": "dock",
+        "config": {
+          "step": {
+            "type": "integer",
+            "title": "每次增加",
+            "default": 1,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "note": {
+            "type": "string",
+            "title": "备注内容",
+            "default": "来自 cogx.config 的备注"
+          }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 存储计数器
+
+      - 展示 `cogx.instance` 与 `cogx.meta.title`
+      - 读写 `notes/count.txt`，列出 `notes` 目录并显示 `cogx.storage.usage()` 用量
+      - 在控制中心修改「每次增加」与「备注内容」，观察 `config-change` 生效
+      - 点击「写入备注」与「删除备注」测试 `cogx.storage.write` / `delete`
+      - 点击「写入二进制 / 读取二进制」测试 `ArrayBuffer` 读写，点击「读取不存在文件」测试 `NOT_FOUND` 错误
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; font-family: system-ui, -apple-system, sans-serif; font-size: 14px; line-height: 1.5; background: var(--background, #fff); color: var(--foreground, #111); }
+      h1 { margin: 0 0 4px; font-size: 18px; }
+      .sub { margin: 0 0 12px; color: var(--muted-foreground, #666); font-size: 12px; }
+      .card { border: 1px solid var(--border, #ddd); background: var(--card, #fff); border-radius: var(--radius, 10px); padding: 12px; margin-bottom: 10px; }
+      .count { font-size: 34px; font-weight: 700; text-align: center; padding: 6px 0; color: var(--primary, #333); }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      button { border: 1px solid var(--border, #ccc); background: var(--primary, #222); color: var(--primary-foreground, #fff); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+      button.ghost { background: var(--muted, #f2f2f2); color: var(--foreground, #111); }
+      pre { margin: 0; padding: 8px; border-radius: 8px; background: var(--muted, #f5f5f5); font-size: 12px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+      .kv { display: grid; grid-template-columns: 96px 1fr; gap: 2px 8px; font-size: 12px; }
+      .kv span:nth-child(odd) { color: var(--muted-foreground, #666); }
+    </style>
+  </head>
+  <body>
+    <h1>存储计数器</h1>
+    <p class="sub" id="identity">正在读取实例信息…</p>
+    <div class="card">
+      <div class="count" id="count">0</div>
+      <div class="row" style="justify-content: center">
+        <button id="add">+1（按配置步长）</button>
+        <button id="reset" class="ghost">清零</button>
+        <button id="note" class="ghost">写入备注</button>
+        <button id="dropNote" class="ghost">删除备注</button>
+        <button id="binWrite" class="ghost">写入二进制</button>
+        <button id="binRead" class="ghost">读取二进制</button>
+        <button id="missing" class="ghost">读取不存在文件</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="kv">
+        <span>插件标题</span><span id="metaTitle">-</span>
+        <span>配置步长</span><span id="configStep">-</span>
+        <span>配置备注</span><span id="configNote">-</span>
+        <span>存储用量</span><span id="usage">-</span>
+        <span>最近事件</span><span id="lastEvent">-</span>
+      </div>
+    </div>
+    <div class="card"><pre id="files">正在读取 notes 目录…</pre></div>
+    <script>
+      (() => {
+        const api = window.cogx;
+        const $ = (id) => document.getElementById(id);
+        if (!api) {
+          $("identity").textContent = "请在 CogX 中运行本插件";
+          return;
+        }
+        let count = 0;
+        const countPath = "notes/count.txt";
+        const notePath = "notes/note.txt";
+        const step = () => Math.max(1, Number(api.config.step) || 1);
+        const renderConfig = () => {
+          $("configStep").textContent = String(api.config.step);
+          $("configNote").textContent = String(api.config.note ?? "");
+        };
+        const renderIdentity = () => {
+          const inst = api.instance;
+          $("identity").textContent = `${inst.pluginId} · ${inst.mode} · ${inst.language} · 配额 ${inst.auth.quotaMb ?? "-"} MB`;
+          $("metaTitle").textContent = api.meta.title;
+        };
+        const refreshUsage = async () => {
+          const usage = await api.storage.usage();
+          $("usage").textContent = `${usage.used} / ${usage.quota}`;
+        };
+        const refreshFiles = async () => {
+          const { entries, truncated } = await api.storage.list({ path: "notes" });
+          $("files").textContent =
+            entries.length === 0
+              ? "notes 目录为空"
+              : entries
+                  .map(
+                    (entry) =>
+                      `${entry.isDirectory ? "[目录]" : "[文件]"} ${entry.path} (${entry.size ?? 0})`,
+                  )
+                  .join("\n") + (truncated ? "\n…已截断" : "");
+        };
+        const persist = async () => {
+          await api.storage.write({ path: countPath, content: String(count) });
+          $("count").textContent = String(count);
+          await refreshUsage();
+          await refreshFiles();
+        };
+        const init = async () => {
+          renderIdentity();
+          renderConfig();
+          try {
+            const result = await api.storage.read({ path: countPath });
+            count = Number(result.content) || 0;
+          } catch (err) {
+            if (err.code !== "NOT_FOUND") throw err;
+            count = 0;
+          }
+          $("count").textContent = String(count);
+          await refreshUsage();
+          await refreshFiles();
+          await api.on({
+            event: ["config-change", "instance-change"],
+            handler: ({ event, data }) => {
+              $("lastEvent").textContent = `${event}: ${JSON.stringify(data ?? {})}`;
+              renderIdentity();
+              renderConfig();
+            },
+          });
+        };
+        $("add").addEventListener("click", async () => {
+          count += step();
+          await persist();
+        });
+        $("reset").addEventListener("click", async () => {
+          count = 0;
+          await persist();
+        });
+        $("note").addEventListener("click", async () => {
+          await api.storage.write({
+            path: notePath,
+            content: `${api.config.note} @ ${new Date().toLocaleString()}`,
+          });
+          await refreshUsage();
+          await refreshFiles();
+        });
+        $("dropNote").addEventListener("click", async () => {
+          await api.storage.delete({ path: notePath });
+          await refreshUsage();
+          await refreshFiles();
+        });
+        $("binWrite").addEventListener("click", async () => {
+          const bytes = new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253]);
+          await api.storage.write({ path: "notes/payload.bin", content: bytes.buffer });
+          $("lastEvent").textContent = "已写入 notes/payload.bin（8 字节）";
+          await refreshUsage();
+          await refreshFiles();
+        });
+        $("binRead").addEventListener("click", async () => {
+          try {
+            const { content } = await api.storage.read({
+              path: "notes/payload.bin",
+              responseType: "binary",
+            });
+            const bytes = Array.from(new Uint8Array(content));
+            $("lastEvent").textContent = `二进制读取 ${content.byteLength} 字节: ${bytes.join(",")}`;
+          } catch (err) {
+            $("lastEvent").textContent = `${err.code}: ${err.message}`;
+          }
+        });
+        $("missing").addEventListener("click", async () => {
+          try {
+            await api.storage.read({ path: "notes/not-exist.txt" });
+            $("lastEvent").textContent = "意外成功：不存在的文件不应返回内容";
+          } catch (err) {
+            $("lastEvent").textContent = `按预期失败：${err.code} ${err.message}`;
+          }
+        });
+        init().catch((err) => {
+          $("lastEvent").textContent = `${err.code}: ${err.message}`;
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>桌宠 · 橘猫</title>
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "桌宠 · 橘猫",
+        "description": "挂载源桌宠插件：无边框透明背景、可拖动，用于测试鼠标穿透与置顶",
+        "version": "1.0.0",
+        "keywords": ["demo", "pet", "transparent"],
+        "defaultMode": "solo",
+        "solo": {
+          "width": 200,
+          "height": 220,
+          "minWidth": 120,
+          "minHeight": 120,
+          "titlebar": false,
+          "resizable": false,
+          "transparent": true
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 桌宠 · 橘猫
+
+      - 默认无边框 + 透明背景，页面不绘制任何底色
+      - 按住猫咪可拖动窗口（`data-cogx-drag-region`）
+      - 在控制中心“运行中的插件”里切换置顶、鼠标穿透或透明背景做测试
+    </script>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .pet {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+      }
+      .pet:active { cursor: grabbing; }
+      .cat { width: 176px; height: 190px; overflow: visible; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.18)); }
+      .tail { transform-origin: 150px 152px; animation: tail 2.4s ease-in-out infinite; }
+      .eye { transform-origin: center; animation: blink 4.2s infinite; }
+      .body { animation: breathe 3.2s ease-in-out infinite; transform-origin: 100px 180px; }
+      .bubble {
+        position: absolute;
+        top: 6px;
+        right: 4px;
+        padding: 4px 9px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.94);
+        color: #6b3f12;
+        font-size: 12px;
+        font-weight: 600;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+        opacity: 0;
+        transform: translateY(4px) scale(0.92);
+        transition: opacity 160ms ease-out, transform 160ms ease-out;
+        pointer-events: none;
+      }
+      .bubble.show { opacity: 1; transform: translateY(0) scale(1); }
+      @keyframes tail {
+        0%, 100% { transform: rotate(0deg); }
+        50% { transform: rotate(-16deg); }
+      }
+      @keyframes blink {
+        0%, 44%, 48%, 100% { transform: scaleY(1); }
+        46% { transform: scaleY(0.08); }
+      }
+      @keyframes breathe {
+        0%, 100% { transform: translateY(0) scale(1); }
+        50% { transform: translateY(-3px) scale(1.015); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="pet" id="pet" data-cogx-drag-region>
+      <div class="bubble" id="bubble">喵～</div>
+      <svg class="cat" viewBox="0 0 200 200" aria-label="橘猫">
+        <g class="body">
+          <path class="tail" d="M150 152 C186 146 190 112 168 100" fill="none" stroke="#f59e0b" stroke-width="13" stroke-linecap="round" />
+          <ellipse cx="100" cy="146" rx="52" ry="44" fill="#fbbf24" />
+          <ellipse cx="100" cy="160" rx="30" ry="26" fill="#fef3c7" />
+          <ellipse cx="72" cy="184" rx="15" ry="10" fill="#f59e0b" />
+          <ellipse cx="128" cy="184" rx="15" ry="10" fill="#f59e0b" />
+          <circle cx="62" cy="70" r="34" fill="#fbbf24" />
+          <circle cx="138" cy="70" r="34" fill="#fbbf24" />
+          <polygon points="42,52 52,14 82,42" fill="#f59e0b" />
+          <polygon points="158,52 148,14 118,42" fill="#f59e0b" />
+          <polygon points="50,44 55,25 70,41" fill="#fde68a" />
+          <polygon points="150,44 145,25 130,41" fill="#fde68a" />
+          <circle cx="100" cy="82" r="46" fill="#fbbf24" />
+          <ellipse cx="84" cy="76" rx="7" ry="9" fill="#3f2a12" class="eye" />
+          <ellipse cx="116" cy="76" rx="7" ry="9" fill="#3f2a12" class="eye" />
+          <circle cx="86" cy="73" r="2.2" fill="#fff" />
+          <circle cx="118" cy="73" r="2.2" fill="#fff" />
+          <path d="M100 88 L94 94 L106 94 Z" fill="#f97316" />
+          <path d="M100 95 Q94 102 86 98 M100 95 Q106 102 114 98" fill="none" stroke="#7c4a1a" stroke-width="2.4" stroke-linecap="round" />
+          <path d="M64 86 L44 82 M64 94 L44 96 M136 86 L156 82 M136 94 L156 96" stroke="#7c4a1a" stroke-width="1.8" stroke-linecap="round" opacity="0.55" />
+        </g>
+      </svg>
+    </div>
+    <script>
+      (() => {
+        const bubble = document.getElementById("bubble");
+        let timer = null;
+        document.getElementById("pet").addEventListener("click", () => {
+          bubble.classList.add("show");
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => bubble.classList.remove("show"), 1200);
+        });
+      })();
+    </script>
+  </body>
+</html>
