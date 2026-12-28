@@ -20,6 +20,7 @@ pnpm-workspace.yaml
 
 # 7. 日志与崩溃文件
 *.log
+*.zip
 
 # 8. 设计截图、临时产物与本地草稿备份
 shots/
