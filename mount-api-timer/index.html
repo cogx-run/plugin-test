@@ -68,41 +68,57 @@
         let ticks = 0;
         const stopEvery = async () => {
           if (everyId === null) return;
-          await api.timer.clear({ id: everyId });
-          log(`已清除每秒定时 id=${everyId}`);
-          everyId = null;
+          try {
+            await api.timer.clear({ id: everyId });
+            log(`已清除每秒定时 id=${everyId}`);
+            everyId = null;
+          } catch (err) {
+            log(`清除定时失败：${err.code} ${err.message}`);
+          }
         };
         $("start").addEventListener("click", async () => {
           if (everyId !== null) return;
-          const result = await api.timer.every({
-            ms: 1000,
-            handler: ({ now, elapsed, missed }) => {
-              ticks += 1;
-              $("clock").textContent = new Date(now).toLocaleTimeString();
-              $("ticks").textContent = String(ticks);
-              $("elapsed").textContent = String(elapsed);
-              $("missed").textContent = String(missed);
-              if (missed > 0) log(`每秒定时合并了 ${missed} 次`);
-            },
-          });
-          everyId = result.id;
-          log(`已启动每秒定时 id=${everyId}`);
+          try {
+            const result = await api.timer.every({
+              ms: 1000,
+              handler: ({ now, elapsed, missed }) => {
+                ticks += 1;
+                $("clock").textContent = new Date(now).toLocaleTimeString();
+                $("ticks").textContent = String(ticks);
+                $("elapsed").textContent = String(elapsed);
+                $("missed").textContent = String(missed);
+                if (missed > 0) log(`每秒定时合并了 ${missed} 次`);
+              },
+            });
+            everyId = result.id;
+            log(`已启动每秒定时 id=${everyId}`);
+          } catch (err) {
+            log(`启动定时失败：${err.code} ${err.message}`);
+          }
         });
         $("stop").addEventListener("click", stopEvery);
         $("after").addEventListener("click", async () => {
-          const result = await api.timer.after({
-            ms: 3000,
-            handler: () => log("after 定时触发（3 秒）"),
-          });
-          log(`已注册 after 定时 id=${result.id}`);
+          try {
+            const result = await api.timer.after({
+              ms: 3000,
+              handler: () => log("after 定时触发（3 秒）"),
+            });
+            log(`已注册 after 定时 id=${result.id}`);
+          } catch (err) {
+            log(`注册 after 定时失败：${err.code} ${err.message}`);
+          }
         });
         $("at").addEventListener("click", async () => {
-          const time = Date.now() + 5000;
-          const result = await api.timer.at({
-            time,
-            handler: () => log(`at 定时触发（目标 ${new Date(time).toLocaleTimeString()}）`),
-          });
-          log(`已注册 at 定时 id=${result.id}`);
+          try {
+            const time = Date.now() + 5000;
+            const result = await api.timer.at({
+              time,
+              handler: () => log(`at 定时触发（目标 ${new Date(time).toLocaleTimeString()}）`),
+            });
+            log(`已注册 at 定时 id=${result.id}`);
+          } catch (err) {
+            log(`注册 at 定时失败：${err.code} ${err.message}`);
+          }
         });
         api
           .on({

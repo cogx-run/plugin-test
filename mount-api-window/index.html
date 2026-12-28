@@ -30,6 +30,7 @@
       - `cogx.plugin.run` 唤醒同源插件 `mount-api-storage`
       - `cogx.plugin.exit` 结束当前实例
       - 在 Dock 等非窗口形态调用 `cogx.window.*` 会返回 `NOT_SUPPORTED`，日志会记录错误码
+      - 声明的 `minWidth: 300` 会被宿主统一抬到 360，实际最小宽度为 360
     </script>
     <style>
       * { box-sizing: border-box; }

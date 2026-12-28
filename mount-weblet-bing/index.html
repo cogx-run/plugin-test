@@ -6,7 +6,7 @@
     <script id="cogx-meta" type="application/json">
       {
         "title": "Bing",
-        "description": "挂载源 Weblet：Bing 搜索小窗，测试白名单外链转到系统浏览器",
+        "description": "挂载源 Weblet：Bing 搜索小窗，测试 openExternal 名单外链转到系统浏览器",
         "version": "1.0.0",
         "keywords": ["weblet", "bing", "search"],
         "defaultMode": "solo",
@@ -20,10 +20,9 @@
         "weblet": {
           "url": "https://www.bing.com/",
           "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          "stayInWindow": [
-            "bing.com",
-            "*.bing.com",
-            "*.microsoft.com"
+          "openExternal": [
+            "example.com",
+            "*.example.org"
           ]
         }
       }
@@ -31,7 +30,7 @@
     <script id="cogx-readme" type="text/markdown">
       # Bing
 
-      挂载源 Weblet 测试：搜索页内跳转保留在窗口内；点击白名单之外的结果链接会转到系统浏览器。
+      挂载源 Weblet 测试：搜索页与一般链接默认留在 Weblet 窗口内完成；只有命中 `meta.weblet.openExternal`（示例：`example.com`、`*.example.org`）的链接才交给系统浏览器打开。
     </script>
     <script>
       // 超级油猴演示：向远程页面右下角注入 CogX 标记，点击后弹出 alert 并切换页面背景。

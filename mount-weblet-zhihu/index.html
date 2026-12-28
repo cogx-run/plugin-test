@@ -20,19 +20,14 @@
         "weblet": {
           "url": "https://www.zhihu.com/",
           "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          "stayInWindow": [
-            "zhihu.com",
-            "*.zhihu.com",
-            "zhimg.com",
-            "*.zhimg.com"
-          ]
+          "openExternal": []
         }
       }
     </script>
     <script id="cogx-readme" type="text/markdown">
       # 知乎 Weblet
 
-      挂载源 Weblet 测试：知乎站内跳转保留在窗口内，站外链接交给系统浏览器打开。
+      挂载源 Weblet 测试：知乎站内与站外链接默认都留在 Weblet 窗口内完成（`openExternal` 为空）；如需把指定域名交给系统浏览器，将其加入 `meta.weblet.openExternal`。
     </script>
   </head>
   <body></body>

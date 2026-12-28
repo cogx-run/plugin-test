@@ -63,21 +63,29 @@
           .catch((err) => log(`${err.code}: ${err.message}`));
         $("notify").addEventListener("click", async () => {
           round += 1;
-          await api.notify({
-            title: "CogX Demo 通知",
-            body: `这是第 ${round} 条通知，点击通知卡可以回传数据。`,
-            data: { round, from: api.instance.pluginId, at: Date.now() },
-          });
-          log(`已发送第 ${round} 条通知`);
+          try {
+            await api.notify({
+              title: "CogX Demo 通知",
+              body: `这是第 ${round} 条通知，点击通知卡可以回传数据。`,
+              data: { round, from: api.instance.pluginId, at: Date.now() },
+            });
+            log(`已发送第 ${round} 条通知`);
+          } catch (err) {
+            log(`发送通知失败：${err.code} ${err.message}`);
+          }
         });
         $("confirm").addEventListener("click", async () => {
-          const { confirmed } = await api.confirm({
-            title: "确认测试",
-            message: "选择确认或取消，结果会显示在页面里。",
-            confirmText: "确认",
-            cancelText: "取消",
-          });
-          log(`确认浮窗返回：${confirmed ? "确认" : "取消"}`);
+          try {
+            const { confirmed } = await api.confirm({
+              title: "确认测试",
+              message: "选择确认或取消，结果会显示在页面里。",
+              confirmText: "确认",
+              cancelText: "取消",
+            });
+            log(`确认浮窗返回：${confirmed ? "确认" : "取消"}`);
+          } catch (err) {
+            log(`确认浮窗失败：${err.code} ${err.message}`);
+          }
         });
         $("open").addEventListener("click", async () => {
           try {

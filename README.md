@@ -27,7 +27,7 @@ plugin-test/
 ├── mount-web-worker/        # Web Worker 并发计算
 ├── mount-webgpu/            # WebGPU 三角形渲染
 ├── mount-weblet-bilibili/   # Bilibili Weblet
-├── mount-weblet-bing/       # Bing Weblet 与外链白名单
+├── mount-weblet-bing/       # Bing Weblet 与 openExternal 外跳名单
 ├── mount-weblet-cogx/       # CogX 官网 Weblet
 ├── mount-weblet-douyin/     # 抖音 Weblet
 ├── mount-weblet-github/     # GitHub Weblet
@@ -60,8 +60,9 @@ plugin-test/
 
 ## Weblet 测试插件
 
+- 统一约定：Weblet 默认把所有 `http` / `https` 导航留在小窗内完成，登录类跳转不再需要旧的应用内跳转白名单；只有命中 `meta.weblet.openExternal` 的主机会交给系统默认浏览器打开。
 - **mount-weblet-bilibili**：把 Bilibili 包成网页小窗，测试远程页面加载、站内跳转、导航栏与本地注入脚本。
-- **mount-weblet-bing**：测试搜索页站内跳转保留在窗口内，白名单之外的结果链接交给系统浏览器打开。
+- **mount-weblet-bing**：测试搜索页与一般链接默认留在窗口内，命中 `openExternal`（`example.com`、`*.example.org`）的链接交给系统浏览器打开。
 - **mount-weblet-cogx**：打开 `https://cogx.run/`，测试官网页面在 Weblet 中的加载、导航栏与主题跟随。
 - **mount-weblet-douyin**：把抖音包成网页小窗，测试远程页面加载与导航栏。
 - **mount-weblet-github**：把 GitHub 包成网页小窗，测试登录态与站内跳转。
@@ -70,7 +71,7 @@ plugin-test/
 - **mount-weblet-mo7**：打开 `https://mo7.cc/`，测试个人站在 Weblet 中的加载与导航栏。
 - **mount-weblet-mo7tech**：打开 `https://mo7tech.com/`，测试官网在 Weblet 中的加载与导航栏。
 - **mount-weblet-wikipedia**：Wikipedia 网页小窗，测试多语言站点与搜索跳转。
-- **mount-weblet-zhihu**：打开 `https://www.zhihu.com/`，测试知乎登录态、站内跳转与站外链接转系统浏览器。
+- **mount-weblet-zhihu**：打开 `https://www.zhihu.com/`，测试知乎登录态与站内跳转默认全部留在 Weblet 窗口内。
 
 ## 图形、并发与桌宠
 

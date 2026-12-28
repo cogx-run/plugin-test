@@ -103,21 +103,33 @@
           at: Date.now(),
         });
         $("broadcast").addEventListener("click", async () => {
-          await api.emit({ event: "demo-ping", data: payload() });
-          log("已广播 demo-ping");
+          try {
+            await api.emit({ event: "demo-ping", data: payload() });
+            log("已广播 demo-ping");
+          } catch (err) {
+            log(`广播失败: ${err.code} ${err.message}`);
+          }
         });
         $("binary").addEventListener("click", async () => {
-          const bytes = new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253]);
-          await api.emit({ event: "demo-bin", data: bytes.buffer });
-          log("已广播二进制事件 demo-bin");
+          try {
+            const bytes = new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253]);
+            await api.emit({ event: "demo-bin", data: bytes.buffer });
+            log("已广播二进制事件 demo-bin");
+          } catch (err) {
+            log(`广播二进制失败: ${err.code} ${err.message}`);
+          }
         });
         $("target").addEventListener("click", async () => {
-          await api.emit({
-            event: "demo-ping",
-            targets: ["mount-api-storage"],
-            data: payload(),
-          });
-          log("已定向发送给同源插件 mount-api-storage");
+          try {
+            await api.emit({
+              event: "demo-ping",
+              targets: ["mount-api-storage"],
+              data: payload(),
+            });
+            log("已定向发送给同源插件 mount-api-storage");
+          } catch (err) {
+            log(`定向发送失败: ${err.code} ${err.message}`);
+          }
         });
         $("toggle").addEventListener("click", async () => {
           if (subscriptionId === null) await subscribe();
