@@ -1,0 +1,58 @@
+/* common.css · 极光 Aurora：覆盖 theme.md 公开变量，宿主页面与一般插件页共用 */
+:root {
+  color-scheme: dark;
+
+  --background: #0b1020;
+  --foreground: #eef1f8;
+  --card: #121a30;
+  --card-foreground: #eef1f8;
+  --popover: #151e38;
+  --popover-foreground: #eef1f8;
+
+  --primary: #7c6cf5;
+  --primary-foreground: #0a0d1a;
+  --secondary: #1c2540;
+  --secondary-foreground: #dfe5f5;
+  --muted: #1a2340;
+  --muted-foreground: #9aa6c4;
+  --accent: #233158;
+  --accent-foreground: #eaf0ff;
+  --destructive: #fb7185;
+
+  --border: #2a3557;
+  --input: #2a3557;
+  --ring: #38d9c4;
+
+  --chart-1: #7c6cf5;
+  --chart-2: #38d9c4;
+  --chart-3: #4ea8ff;
+  --chart-4: #b98cff;
+  --chart-5: #ffb86b;
+
+  --sidebar: #0a0f1e;
+  --sidebar-foreground: #eef1f8;
+  --sidebar-primary: #7c6cf5;
+  --sidebar-primary-foreground: #0a0d1a;
+  --sidebar-accent: #233158;
+  --sidebar-accent-foreground: #eaf0ff;
+  --sidebar-border: #2a3557;
+  --sidebar-ring: #38d9c4;
+
+  --cogx-window-background: var(--background);
+  --cogx-window-border: color-mix(in srgb, var(--ring) 30%, var(--border));
+  --cogx-window-gradient: linear-gradient(180deg, color-mix(in srgb, var(--primary) 12%, transparent), transparent 46%);
+  --cogx-titlebar-gradient: linear-gradient(180deg, color-mix(in srgb, var(--ring) 8%, transparent), transparent);
+  --cogx-surface-texture: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--foreground) 7%, transparent) 1px, transparent 0);
+  --cogx-titlebar-background: var(--background);
+  --cogx-titlebar-foreground: var(--foreground);
+  --cogx-titlebar-border: var(--border);
+  --cogx-titlebar-height: 2.25rem;
+}
+
+/* 主题内相对资源会被宿主内联成 data URL，url() 不含绝对路径或协议 */
+[data-cogx-shell-main] {
+  background-image: url(./assets/glow.svg);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 420px auto;
+}

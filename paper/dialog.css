@@ -1,0 +1,12 @@
+/* dialog.css · 独立弹窗（授权 / 确认 / 通知 / 配额 / 故障） */
+[data-cogx-dialog-window] {
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+}
+[data-cogx-dialog-window][data-cogx-window-kind="auth"] [data-cogx-titlebar] {
+  border-bottom: 1px solid var(--border);
+}
+[data-cogx-dialog-window] [data-cogx-titlebar-title] { color: var(--foreground); }
+[data-cogx-dialog-window] .cogx-tree-row:hover { background: var(--accent); border-radius: var(--radius-sm); }

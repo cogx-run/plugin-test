@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>快捷键绑定测试</title>
+    <meta name="description" content="global / plugin 作用域、cogx.shortcuts.on 注册与取消、触发记录" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "快捷键绑定测试",
+        "description": "声明 global 与 plugin 事件、推荐键，逐个注册 cogx.shortcuts.on 处理器并观察触发",
+        "version": "1.0.0",
+        "keywords": ["demo", "shortcuts", "global", "plugin-scope"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "sc-increment", "title": "计数 +1", "scope": "plugin", "default": "Ctrl+Alt+1" },
+          { "id": "sc-decrement", "title": "计数 -1", "scope": "plugin", "default": "Ctrl+Alt+2" },
+          { "id": "sc-reset", "title": "计数归零", "scope": "plugin", "default": "Ctrl+Alt+0" },
+          { "id": "sc-toggle-theme", "title": "切换强调态", "scope": "global", "default": "Ctrl+Alt+T" },
+          { "id": "sc-notify", "title": "发送通知卡", "scope": "global", "default": "Ctrl+Alt+N" },
+          { "id": "sc-focus", "title": "聚焦计数（无推荐键）", "scope": "global" }
+        ],
+        "config": {
+          "step": { "type": "integer", "title": "每次增减步长", "default": 1, "minimum": 1, "maximum": 10 }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 快捷键绑定测试
+
+      验证 `meta.shortcuts` 声明 → 宿主快捷键管理 → `cogx.shortcuts.on` 回调的完整链路。
+
+      - **plugin 作用域**：`sc-increment` / `sc-decrement` / `sc-reset` 带 `default`，只在插件页面获得输入焦点时由注入脚本匹配，Dock 与 Solo 行为一致。
+      - **global 作用域**：`sc-toggle-theme` / `sc-notify` / `sc-focus` 出现在控制中心「全局管理 → 界面 → 快捷键管理」的全局事件下拉框（归在插件分组）。绑定后才由宿主在系统层注册并分发到运行中的实例；`sc-focus` 故意不写 `default`，只作占位提示。
+      - 同一个 id 可注册多个处理器，按注册顺序调用；`cogx.shortcuts.on` 返回取消订阅函数，页面卸载后自动失效。
+      - 插件未运行时触发全局事件会被宿主忽略并记日志，不会静默启动插件。
+      - 插件不能自行抢占系统热键，也不能 emit 或 on `_cogx_` 前缀事件。
+    </script>
+    <script src="./assets/core.js"></script>
+    <style>
+      .sc-count { font: 600 46px/1.1 var(--cx-mono); letter-spacing: -0.06em; }
+      .sc-feed { max-height: 180px; overflow: auto; }
+      .sc-feed__row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--cx-border) 60%, transparent); font-size: 11.5px; }
+      .sc-feed__row:last-child { border-bottom: none; }
+      .sc-keys { display: flex; gap: 3px; flex-wrap: wrap; }
+      body.is-accent .cx-card--hero { border-color: var(--cx-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cx-primary) 18%, transparent); }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">03</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">快捷键绑定测试</div>
+          <div class="cx-header__sub">meta.shortcuts → 宿主快捷键管理 → cogx.shortcuts.on</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--info" id="sc-mode">dock</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，快捷键回调不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card cx-card--hero">
+              <div class="cx-card__title">触发计数 <span class="cx-badge" id="sc-reg-count">0 / 6 已注册</span></div>
+              <div class="cx-stat sc-count" id="sc-count">0</div>
+              <span class="cx-stat__label">快捷键回调累计触发</span>
+              <div class="cx-divider"></div>
+              <div class="cx-actions">
+                <button class="cx-btn cx-btn--primary" id="sc-reg-all">注册全部处理器</button>
+                <button class="cx-btn" id="sc-unreg-all">全部注销</button>
+                <button class="cx-btn" id="sc-notify">发送通知卡</button>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">怎么用</div>
+              <ol class="cx-small cx-muted" style="margin: 0; padding-left: 18px; line-height: 1.9">
+                <li>plugin 事件自带推荐键，让本页获得焦点后直接按 <span class="cx-key">Ctrl</span>+<span class="cx-key">Alt</span>+<span class="cx-key">1</span>。</li>
+                <li>global 事件到控制中心「界面 → 快捷键管理」，在「全局快捷键」新增一行并选择本插件的事件。</li>
+                <li>录制快捷键后保存，回到这里按组合键；未绑定的 <span class="cx-mono">sc-focus</span> 不会触发。</li>
+                <li>插件未运行时的全局事件会被宿主忽略并记日志。</li>
+              </ol>
+              <div class="cx-card__foot">步长来自 <span class="cx-mono">cogx.config.step</span>，可在控制中心修改并观察 config-change。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">声明清单</span><span class="cx-section__hint">来自 cogx.meta.shortcuts（已合并降级）</span></div>
+          <div class="cx-card cx-card--flat">
+            <table class="cx-table">
+              <thead><tr><th>id</th><th>标题</th><th>scope</th><th>推荐键</th><th>处理器</th></tr></thead>
+              <tbody id="sc-table"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">触发记录</span><span class="cx-section__hint">最近 30 条</span><button class="cx-btn" id="sc-feed-clear" style="margin-left: auto">清空</button></div>
+          <div class="cx-card cx-card--flat sc-feed" id="sc-feed"><div class="cx-empty">还没有触发记录</div></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">事件日志</span>
+            <span class="cx-section__hint">宿主推送与调用记录</span>
+            <button class="cx-btn" id="log-clear" style="margin-left: auto">清空</button>
+          </div>
+          <pre class="cx-log" id="cx-log"></pre>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        var declared = api && api.meta ? api.meta.shortcuts : [];
+        var offs = {};
+        var count = 0, hits = 0;
+        var table = CxDemo.el("sc-table"), feed = CxDemo.el("sc-feed");
+
+        function step() { return (api && api.config && Number(api.config.step)) || 1; }
+        function paintCount() { CxDemo.el("sc-count").textContent = String(count); }
+        function paintReg() {
+          var n = Object.keys(offs).length;
+          CxDemo.el("sc-reg-count").textContent = n + " / " + declared.length + " 已注册";
+          CxDemo.el("sc-reg-count").className = "cx-badge " + (n === declared.length ? "cx-badge--ok" : "cx-badge--warn");
+        }
+        function keys(text) {
+          var wrap = document.createElement("div");
+          wrap.className = "sc-keys";
+          if (!text) { var em = document.createElement("span"); em.className = "cx-muted cx-small"; em.textContent = "—"; wrap.appendChild(em); return wrap; }
+          text.split("+").forEach(function (k) { var s = document.createElement("span"); s.className = "cx-key"; s.textContent = k; wrap.appendChild(s); });
+          return wrap;
+        }
+        function feedRow(id, scope, note) {
+          if (feed.querySelector(".cx-empty")) feed.textContent = "";
+          var row = document.createElement("div");
+          row.className = "sc-feed__row";
+          var dot = document.createElement("span"); dot.className = "cx-dot";
+          var name = document.createElement("span"); name.className = "cx-mono"; name.textContent = id;
+          var tag = document.createElement("span"); tag.className = "cx-badge " + (scope === "global" ? "cx-badge--info" : ""); tag.textContent = scope;
+          var tail = document.createElement("span"); tail.className = "cx-small cx-muted"; tail.style.marginLeft = "auto";
+          tail.textContent = new Date().toLocaleTimeString() + " · " + note;
+          row.append(dot, name, tag, tail);
+          feed.insertBefore(row, feed.firstChild);
+          while (feed.children.length > 30) feed.removeChild(feed.lastChild);
+        }
+        function effect(id, scope) {
+          hits += 1;
+          var note = "触发 #" + hits;
+          if (id === "sc-increment") { count += step(); note += " · +" + step(); }
+          if (id === "sc-decrement") { count -= step(); note += " · -" + step(); }
+          if (id === "sc-reset") { count = 0; note += " · 归零"; }
+          if (id === "sc-toggle-theme") { document.body.classList.toggle("is-accent"); note += " · 强调态切换"; }
+          if (id === "sc-notify" && api) { api.notify({ title: "快捷键测试", body: "来自全局事件 sc-notify", data: { id: id } }).catch(function () {}); note += " · 通知卡"; }
+          if (id === "sc-focus") { CxDemo.el("sc-count").animate ? CxDemo.el("sc-count").animate([{ opacity: 0.3 }, { opacity: 1 }], 240) : null; note += " · 聚焦计数"; }
+          paintCount(); feedRow(id, scope, note);
+          CxDemo.log("cx-log", "shortcut " + id + " (" + scope + ") → " + note, "ok");
+        }
+        function register(id, scope) {
+          if (!api || offs[id]) return;
+          offs[id] = api.shortcuts.on(id, function () { effect(id, scope); });
+          paintReg(); renderTable();
+          CxDemo.log("cx-log", "已注册 " + id, "ok");
+        }
+        function unregister(id) {
+          if (!offs[id]) return;
+          try { offs[id](); } catch (e) { CxDemo.log("cx-log", CxDemo.errText(e), "warn"); }
+          delete offs[id]; paintReg(); renderTable();
+          CxDemo.log("cx-log", "已注销 " + id, "warn");
+        }
+        function renderTable() {
+          table.textContent = "";
+          declared.forEach(function (item) {
+            var tr = document.createElement("tr");
+            var a = document.createElement("td"); a.className = "cx-mono"; a.textContent = item.id;
+            var b = document.createElement("td"); b.textContent = item.title;
+            var c = document.createElement("td"); c.innerHTML = '<span class="cx-badge ' + (item.scope === "global" ? "cx-badge--info" : "") + '">' + item.scope + "</span>";
+            var d = document.createElement("td"); d.appendChild(keys(item.default));
+            var e = document.createElement("td");
+            var btn = document.createElement("button");
+            btn.className = "cx-btn" + (offs[item.id] ? "" : " cx-btn--primary");
+            btn.textContent = offs[item.id] ? "注销" : "注册";
+            btn.addEventListener("click", function () { offs[item.id] ? unregister(item.id) : register(item.id, item.scope); });
+            e.appendChild(btn);
+            tr.append(a, b, c, d, e); table.appendChild(tr);
+          });
+          if (!declared.length) {
+            var tr0 = document.createElement("tr"); var td0 = document.createElement("td");
+            td0.colSpan = 5; td0.className = "cx-empty"; td0.textContent = "未读取到 meta.shortcuts"; tr0.appendChild(td0); table.appendChild(tr0);
+          }
+        }
+        renderTable(); paintReg();
+
+        CxDemo.bindAll({
+          "sc-reg-all": function () { declared.forEach(function (i) { register(i.id, i.scope); }); },
+          "sc-unreg-all": function () { Object.keys(offs).forEach(unregister); },
+          "sc-notify": function () { return api && api.notify({ title: "快捷键测试", body: "手动按钮触发的通知卡", data: { manual: true } }); },
+          "sc-feed-clear": function () { feed.innerHTML = '<div class="cx-empty">还没有触发记录</div>'; },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+
+        if (api) {
+          CxDemo.el("sc-mode").textContent = api.instance.mode;
+          declared.forEach(function (i) { register(i.id, i.scope); });
+          window.addEventListener("beforeunload", function () { Object.keys(offs).forEach(unregister); });
+          CxDemo.watchHost("cx-log");
+        }
+      });
+    </script>
+  </body>
+</html>

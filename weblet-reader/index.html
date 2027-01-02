@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weblet 阅读抽屉 · 远程页面排版注入</title>
+    <meta name="description" content="Weblet 侧边抽屉注入：读取远程页面标题生成目录、用 --cogx- 变量改造排版、宿主计时与偏好持久化" />
+    <link rel="icon" href="./icon.png" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "Weblet 阅读抽屉 · Reader",
+        "description": "把 MDN 文档页包成网页小窗，注入右侧抽屉：目录提取、专注排版、--cogx- 变量字号/行高、宿主计时与 storage 偏好",
+        "version": "1.0.0",
+        "keywords": ["demo", "weblet", "reader", "drawer", "css-injection", "timer"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "solo",
+        "navbar": true,
+        "solo": {
+          "width": 1280,
+          "height": 820,
+          "titlebar": true,
+          "resizable": true
+        },
+        "weblet": {
+          "url": "https://developer.mozilla.org/zh-CN/",
+          "openExternal": ["*.mdnplay.dev", "*.example.com"]
+        },
+        "shortcuts": [
+          { "id": "weblet-reader-drawer", "title": "Weblet 阅读抽屉：展开 / 收起", "scope": "global", "default": "Ctrl+Alt+E" },
+          { "id": "weblet-reader-focus", "title": "Weblet 阅读抽屉：切换专注排版", "scope": "plugin", "default": "Ctrl+Alt+Z" }
+        ],
+        "config": {
+          "zoom": { "type": "number", "title": "阅读字号倍率", "default": 1, "minimum": 0.8, "maximum": 1.6 },
+          "lineHeight": { "type": "number", "title": "行高", "default": 1.7, "minimum": 1.3, "maximum": 2.2 },
+          "autoFocus": { "type": "boolean", "title": "启动时应用专注排版", "default": false },
+          "remindMinutes": { "type": "integer", "title": "阅读提醒（分钟）", "default": 10, "minimum": 1, "maximum": 60 }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # Weblet 阅读抽屉
+
+      **注入形态：右侧可折叠抽屉 + 远程页面排版改造**。宿主注入的脚本可以直接访问远程页面 DOM，样式可以作用于站点本身——这点和一般插件完全不同。
+
+      - **目录提取**：抓取远程页面的 `h2` / `h3` 生成抽屉目录，点击滚动到对应标题，验证注入脚本与远程 DOM 的互操作
+      - **专注排版**：`html.wxr-focus` 下用 `--cogx-` 前缀变量覆盖站点 `body` 的字体、字号、行高与链接色；`--wxr-zoom` 与 `--wxr-leading` 由抽屉滑块实时调整
+      - **主题**：颜色取 `var(--cogx-foreground)`、`var(--cogx-muted-foreground)`、`var(--cogx-primary)`，字号取 `var(--cogx-font-size-*)`、行高取 `var(--cogx-line-height-*)`、间距取 `var(--cogx-spacing-*)`，随主题切换热更新
+      - **宿主计时**：`cogx.timer.every` 由宿主计时（页面隐藏不丢），到点 `cogx.notify` 提醒休息；`visibility-change` 记录真实可见状态
+      - **持久化**：`cogx.storage` 保存字号 / 行高 / 专注开关，启动时恢复；`cogx.config` 提供默认值
+      - **本地读取**：`cogx.fetch("./assets/presets.json")` 以 `index.html` 虚拟根为基准读取排版预设
+      - **快捷键**：`global` 事件开合抽屉、`plugin` 事件切换专注排版；`openExternal` 只匹配子域，站内导航留在窗口内
+    </script>
+    <style>
+      .wxr-tab {
+        position: fixed; right: 0; top: 42%; z-index: 2147483000;
+        border: 1px solid var(--cogx-border, #dfe2e7); border-right: 0;
+        border-radius: var(--cogx-radius-lg, 12px) 0 0 var(--cogx-radius-lg, 12px);
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff);
+        padding: 10px 8px; cursor: pointer; writing-mode: vertical-rl;
+        font: var(--cogx-font-weight-medium, 500) var(--cogx-font-size-xs, 12px)/1 var(--cogx-font-sans, system-ui, sans-serif);
+        box-shadow: -6px 6px 20px rgba(0, 0, 0, .18);
+      }
+      .wxr-drawer {
+        position: fixed; right: 0; top: 0; bottom: 0; z-index: 2147483000;
+        width: 296px; max-width: 86vw;
+        display: flex; flex-direction: column;
+        border-left: 1px solid var(--cogx-border, #dfe2e7);
+        background: var(--cogx-card, #fff); color: var(--cogx-card-foreground, #16181c);
+        box-shadow: -14px 0 40px rgba(0, 0, 0, .2);
+        font: var(--cogx-font-weight-normal, 400) var(--cogx-font-size-xs, 12px)/1.55 var(--cogx-font-sans, system-ui, sans-serif);
+      }
+      .wxr-drawer[hidden], .wxr-tab[hidden] { display: none; }
+      .wxr-head {
+        display: flex; align-items: center; gap: 8px; padding: 12px;
+        border-bottom: 1px solid var(--cogx-border, #dfe2e7);
+        background: linear-gradient(180deg, color-mix(in srgb, var(--cogx-primary, #2a2f38) 9%, transparent), transparent);
+      }
+      .wxr-mark {
+        width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+        border-radius: var(--cogx-radius-md, 9px);
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff);
+        font: var(--cogx-font-weight-semibold, 600) 10px/1 var(--cogx-font-mono, monospace);
+      }
+      .wxr-title { flex: 1; font-weight: var(--cogx-font-weight-semibold, 600); font-size: var(--cogx-font-size-sm, 14px); }
+      .wxr-close { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; opacity: .6; }
+      .wxr-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+      .wxr-label {
+        display: block; margin: 10px 0 5px;
+        color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px);
+        font-family: var(--cogx-font-mono, monospace);
+      }
+      .wxr-row { display: flex; align-items: center; gap: 8px; }
+      .wxr-row input[type=range] { flex: 1; accent-color: var(--cogx-primary, #2a2f38); }
+      .wxr-val { min-width: 34px; text-align: right; font-family: var(--cogx-font-mono, monospace); }
+      .wxr-toc { max-height: 178px; overflow: auto; border: 1px solid var(--cogx-border, #dfe2e7); border-radius: var(--cogx-radius-md, 9px); }
+      .wxr-toc button {
+        display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--cogx-border, #dfe2e7) 60%, transparent);
+        background: transparent; color: inherit; padding: 6px 9px; font: inherit; cursor: pointer;
+      }
+      .wxr-toc button:hover { background: var(--cogx-accent, #eef0f3); }
+      .wxr-toc button.is-h3 { padding-left: 20px; color: var(--cogx-muted-foreground, #777); }
+      .wxr-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+      .wxr-actions button {
+        border: 1px solid var(--cogx-border, #dfe2e7); border-radius: var(--cogx-radius-sm, 7px);
+        background: var(--cogx-background, #fff); color: inherit; padding: 5px 8px; font: inherit; cursor: pointer;
+      }
+      .wxr-actions button:hover { background: var(--cogx-accent, #eef0f3); }
+      .wxr-actions button.is-on { background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff); border-color: transparent; }
+      .wxr-out {
+        margin: 10px 0 0; padding: 8px; height: 92px; overflow: auto;
+        border-radius: var(--cogx-radius-md, 9px); background: var(--cogx-muted, #f2f3f5);
+        font: 10px/1.6 var(--cogx-font-mono, monospace); white-space: pre-wrap; word-break: break-all;
+      }
+      .wxr-foot {
+        flex: none; padding: 8px 12px; border-top: 1px solid var(--cogx-border, #dfe2e7);
+        color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px);
+      }
+      /* 站点排版改造：只在专注模式下生效，全部取 --cogx- 前缀公开变量 */
+      html.wxr-focus {
+        --wxr-zoom: 1;
+        --wxr-leading: var(--cogx-line-height-base, 1.5rem);
+      }
+      html.wxr-focus body {
+        font-family: var(--cogx-font-sans, system-ui, sans-serif) !important;
+        font-size: calc(var(--cogx-font-size-sm, 0.875rem) * var(--wxr-zoom)) !important;
+        line-height: var(--wxr-leading) !important;
+        color: var(--cogx-foreground, #16181c) !important;
+      }
+      html.wxr-focus a { color: var(--cogx-primary, #2a2f38); }
+      html.wxr-focus ::selection { background: color-mix(in srgb, var(--cogx-primary, #2a2f38) 24%, transparent); }
+    </style>
+  </head>
+  <body>
+    <button class="wxr-tab" id="wxr-tab" hidden>阅读抽屉 12</button>
+    <aside class="wxr-drawer" id="wxr-drawer">
+      <div class="wxr-head">
+        <span class="wxr-mark">12</span>
+        <span class="wxr-title">阅读抽屉 · Reader</span>
+        <button class="wxr-close" id="wxr-close" title="收起">×</button>
+      </div>
+      <div class="wxr-body">
+        <span class="wxr-label">--wxr-zoom / 字号倍率</span>
+        <div class="wxr-row"><input type="range" id="wxr-zoom" min="0.8" max="1.6" step="0.05" value="1" /><span class="wxr-val" id="wxr-zoom-v">1.00</span></div>
+        <span class="wxr-label">--wxr-leading / 行高</span>
+        <div class="wxr-row"><input type="range" id="wxr-leading" min="1.3" max="2.2" step="0.05" value="1.7" /><span class="wxr-val" id="wxr-leading-v">1.70</span></div>
+        <span class="wxr-label">远程页面目录（h2 / h3）</span>
+        <div class="wxr-toc" id="wxr-toc"><button>正在提取…</button></div>
+        <div class="wxr-actions">
+          <button id="wxr-focus">专注排版</button>
+          <button data-act="presets">读取预设</button>
+          <button data-act="vars">主题变量</button>
+          <button data-act="timer">阅读计时</button>
+          <button data-act="notify">notify</button>
+          <button data-act="persist">保存偏好</button>
+        </div>
+        <pre class="wxr-out" id="wxr-out">等待操作…</pre>
+      </div>
+      <div class="wxr-foot">--cogx-* 变量 · CSS 注入可作用于远程站点 · 宿主计时不随页面隐藏丢失</div>
+    </aside>
+    <script>
+      (function () {
+        "use strict";
+        var api = window.cogx || null;
+        var drawer = document.getElementById("wxr-drawer"), tab = document.getElementById("wxr-tab");
+        var out = document.getElementById("wxr-out"), lines = [];
+        var timerId = null, seconds = 0;
+        function log(t) {
+          lines.unshift("[" + new Date().toLocaleTimeString() + "] " + t);
+          lines.length = Math.min(lines.length, 14); out.textContent = lines.join("\n");
+        }
+        function err(e) { return e && e.code ? e.code + " · " + (e.message || "") : String(e); }
+        function cfg() { return (api && api.config) || {}; }
+        function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+        function toggle(open) {
+          drawer.hidden = !open; tab.hidden = open;
+        }
+        document.getElementById("wxr-close").addEventListener("click", function () { toggle(false); });
+        tab.addEventListener("click", function () { toggle(true); });
+
+        function applyZoom() {
+          var z = Number(document.getElementById("wxr-zoom").value);
+          document.getElementById("wxr-zoom-v").textContent = z.toFixed(2);
+          document.documentElement.style.setProperty("--wxr-zoom", String(z));
+        }
+        function applyLeading() {
+          var l = Number(document.getElementById("wxr-leading").value);
+          document.getElementById("wxr-leading-v").textContent = l.toFixed(2);
+          document.documentElement.style.setProperty("--wxr-leading", l.toFixed(2));
+        }
+        document.getElementById("wxr-zoom").addEventListener("input", applyZoom);
+        document.getElementById("wxr-leading").addEventListener("input", applyLeading);
+
+        var focusBtn = document.getElementById("wxr-focus");
+        function setFocus(on) {
+          document.documentElement.classList.toggle("wxr-focus", on);
+          focusBtn.classList.toggle("is-on", on);
+          log("专注排版 " + (on ? "开启：远程 body 字体/字号/行高已被注入 CSS 覆盖" : "关闭"));
+        }
+        focusBtn.addEventListener("click", function () { setFocus(!document.documentElement.classList.contains("wxr-focus")); });
+
+        function toc() {
+          var box = document.getElementById("wxr-toc"); box.textContent = "";
+          /* 注入脚本可访问远程页面 DOM：排除本抽屉内的标题 */
+          var heads = Array.prototype.slice.call(document.querySelectorAll("h2, h3"))
+            .filter(function (h) { return !h.closest(".wxr-drawer"); }).slice(0, 40);
+          if (!heads.length) { box.innerHTML = "<button>远程页面暂无 h2 / h3</button>"; return; }
+          heads.forEach(function (h) {
+            var b = document.createElement("button");
+            b.className = h.tagName === "H3" ? "is-h3" : "";
+            b.textContent = (h.tagName === "H3" ? "└ " : "") + (h.textContent || "").trim().slice(0, 46);
+            b.addEventListener("click", function () { h.scrollIntoView({ behavior: "smooth", block: "start" }); log("滚动到：" + b.textContent); });
+            box.appendChild(b);
+          });
+          log("目录提取完成：" + heads.length + " 个标题");
+        }
+
+        drawer.addEventListener("click", function (ev) {
+          var btn = ev.target.closest("[data-act]"); if (!btn) return;
+          var act = btn.getAttribute("data-act");
+          Promise.resolve().then(function () {
+            if (!api) { log("预览模式：无 window.cogx"); return; }
+            if (act === "presets") {
+              return api.fetch({ url: "./assets/presets.json" }).then(async function (r) {
+                var p = await r.json();
+                log("presets.json status=" + r.status + " · " + Object.keys(p).join(", "));
+                var one = p[(cfg().zoom >= 1.2 ? "large" : "normal")] || p.normal;
+                document.getElementById("wxr-zoom").value = one.zoom; applyZoom();
+                document.getElementById("wxr-leading").value = one.leading; applyLeading();
+              });
+            }
+            if (act === "vars") {
+              var names = ["--cogx-font-sans", "--cogx-font-size-sm", "--cogx-line-height-base", "--cogx-spacing-lg", "--cogx-radius-lg", "--cogx-primary"];
+              log(names.map(function (n) { return n + " = " + (css(n) || "—"); }).join(" | "));
+            }
+            if (act === "timer") {
+              if (timerId) { return api.timer.clear({ id: timerId }).then(function () { timerId = null; log("宿主计时已清除，累计 " + seconds + " 秒"); }); }
+              return api.timer.every({ ms: 1000, handler: function (ctx) {
+                seconds += 1;
+                if (seconds % 5 === 0) log("宿主计时 ctx.now=" + ctx.now + " elapsed=" + ctx.elapsed + " missed=" + ctx.missed);
+                var limit = Number(cfg().remindMinutes || 10) * 60;
+                if (seconds === limit) api.notify({ title: "阅读抽屉", body: "已阅读 " + (limit / 60) + " 分钟，休息一下" }).catch(function () {});
+              } }).then(function (r) { timerId = r.id; log("timer.every 已注册 id=" + r.id); });
+            }
+            if (act === "notify") return api.notify({ title: "Weblet 阅读抽屉", body: "注入脚本发出的通知卡", data: { from: "weblet-reader" } }).then(function () { log("notify 已发送"); });
+            if (act === "persist") return api.storage.write({ path: "weblet-reader/prefs", content: JSON.stringify({ zoom: cfg().zoom, leading: cfg().lineHeight, focus: document.documentElement.classList.contains("wxr-focus") }) }).then(function () { log("偏好已写入 storage"); });
+          }).catch(function (e) { log("失败：" + err(e)); });
+        });
+
+        toc(); log("抽屉注入完成 · " + (api ? api.instance.pluginId : "浏览器预览"));
+        if (api) {
+          applyZoom(); applyLeading();
+          document.getElementById("wxr-zoom").value = cfg().zoom || 1; applyZoom();
+          document.getElementById("wxr-leading").value = cfg().lineHeight || 1.7; applyLeading();
+          if (cfg().autoFocus) setFocus(true);
+          api.storage.read({ path: "weblet-reader/prefs" }).then(function (r) {
+            if (r.content) log("storage 已存偏好：" + r.content.slice(0, 90));
+          }).catch(function () {});
+          api.on({ event: "visibility-change", handler: function (p) { log("visibility-change visible=" + (p.data && p.data.visible)); } }).catch(function () {});
+          api.on({ event: "config-change", handler: function (p) {
+            log("config-change：" + (p.data && p.data.changes || []).join(","));
+            document.getElementById("wxr-zoom").value = cfg().zoom || 1; applyZoom();
+          } }).catch(function () {});
+          api.shortcuts.on("weblet-reader-drawer", function () { toggle(drawer.hidden); log("全局事件开合抽屉"); });
+          api.shortcuts.on("weblet-reader-focus", function () { setFocus(!document.documentElement.classList.contains("wxr-focus")); });
+        }
+      })();
+    </script>
+  </body>
+</html>

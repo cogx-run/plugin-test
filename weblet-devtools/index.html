@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weblet 变量探针 · --cogx- 全量采样</title>
+    <meta name="description" content="Weblet 紧凑探针：按分组采样全部 --cogx- 前缀主题变量并可视化，验证 color / radius / font / spacing / 窗口令牌" />
+    <link rel="icon" href="./icon.png" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "Weblet 变量探针 · Vars Probe",
+        "description": "把 caniuse 包成网页小窗，注入右下探针：全量采样 --cogx- 前缀变量并可视化，含公开工具类、emit/on、confirm 与 snapshot 导出",
+        "version": "1.0.0",
+        "keywords": ["demo", "weblet", "theme", "variables", "probe", "cogx-base"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "solo",
+        "navbar": true,
+        "solo": {
+          "width": 1200,
+          "height": 820,
+          "titlebar": true,
+          "resizable": true
+        },
+        "weblet": {
+          "url": "https://caniuse.com/",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "openExternal": ["*.caniuse.com", "*.example.com"]
+        },
+        "shortcuts": [
+          { "id": "weblet-probe-resample", "title": "Weblet 变量探针：重新采样", "scope": "global", "default": "Ctrl+Alt+V" }
+        ],
+        "config": {
+          "group": {
+            "type": "string",
+            "title": "默认分组",
+            "enum": ["颜色", "圆角", "字体字号", "间距", "窗口外壳", "图表与侧栏"],
+            "default": "圆角"
+          },
+          "showFallback": { "type": "boolean", "title": "显示未覆盖的回落值", "default": true }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # Weblet 变量探针
+
+      **注入形态：右下紧凑探针 HUD**，专门回答「主题除了颜色还能改什么」。
+
+      - **前缀规则**：Weblet 不加载主题 `common` / `plugin` 页面样式，宿主会注入完整 `cogx-base.css` 与当前主题 `common` 变量；未以 `--cogx-` 开头的变量统一加前缀，避免覆盖站点自身变量
+      - **全量采样**：`颜色`（26）、`圆角`（8）、`字体字号`（19）、`间距`（9）、`窗口外壳`（9）、`图表与侧栏`（13）共 80+ 个 `--cogx-*` 变量，用 `getComputedStyle(document.documentElement)` 读 computed value
+      - **可视化**：颜色画色卡、圆角按 `var(--cogx-radius*)` 画方块、字号按 `var(--cogx-font-size*)` 渲染 "Aa 中文"、间距按 `var(--cogx-spacing*)` 画刻度条——切换主题后重新采样即可看出差异
+      - **公开工具类**：`.cogx-hover` / `.cogx-highlight` 来自 `cogx-base.css`，按钮可即时套用到探针元素
+      - **本地读取**：`cogx.fetch("./assets/vars.json")` 以 `index.html` 虚拟根为基准拿到分组定义，返回 `content-type` / `content-length`
+      - **事件**：`cogx.emit` 广播快照、`cogx.on` 订阅、`cogx.confirm` 弹窗、`cogx.storage` 导出快照；`cogx.window` 在 Weblet 中按预期抛 `NOT_SUPPORTED`
+      - 导航栏默认开启，Shadow DOM 的 `:host` 直接使用主题变量，主题切换时导航栏、滚动条、hover 与选区都会热更新
+    </script>
+    <style>
+      .wxp-probe {
+        position: fixed; right: 16px; bottom: 16px; z-index: 2147483000;
+        width: 356px; max-width: calc(100vw - 32px);
+        border: 1px solid var(--cogx-border, #dfe2e7);
+        border-radius: var(--cogx-radius-lg, 12px);
+        background: var(--cogx-card, #fff); color: var(--cogx-card-foreground, #16181c);
+        box-shadow: 0 18px 48px rgba(0, 0, 0, .24);
+        font: var(--cogx-font-weight-normal, 400) var(--cogx-font-size-xs, 12px)/1.55 var(--cogx-font-sans, system-ui, sans-serif);
+        overflow: hidden;
+      }
+      .wxp-probe.is-collapsed .wxp-body, .wxp-probe.is-collapsed .wxp-tabs, .wxp-probe.is-collapsed .wxp-foot { display: none; }
+      .wxp-head {
+        display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+        border-bottom: 1px solid var(--cogx-border, #dfe2e7);
+        background: linear-gradient(180deg, color-mix(in srgb, var(--cogx-ring, #888) 10%, transparent), transparent);
+      }
+      .wxp-mark {
+        width: 26px; height: 26px; flex: none; display: grid; place-items: center;
+        border-radius: var(--cogx-radius-sm, 7px);
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff);
+        font: var(--cogx-font-weight-semibold, 600) 10px/1 var(--cogx-font-mono, monospace);
+      }
+      .wxp-title { flex: 1; font-weight: var(--cogx-font-weight-semibold, 600); font-size: var(--cogx-font-size-sm, 14px); }
+      .wxp-count {
+        padding: 2px 7px; border-radius: 999px; background: var(--cogx-muted, #f2f3f5);
+        color: var(--cogx-muted-foreground, #777); font: 10px/1.5 var(--cogx-font-mono, monospace);
+      }
+      .wxp-fold { border: 0; background: transparent; color: inherit; cursor: pointer; opacity: .6; font-size: 14px; }
+      .wxp-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px 0; }
+      .wxp-tabs button {
+        border: 1px solid transparent; border-radius: var(--cogx-radius-sm, 7px);
+        background: transparent; color: var(--cogx-muted-foreground, #777);
+        padding: 3px 7px; font: inherit; font-size: var(--cogx-font-size-2xs, 11px); cursor: pointer;
+      }
+      .wxp-tabs button.is-on {
+        background: var(--cogx-accent, #eef0f3); color: var(--cogx-accent-foreground, #222);
+        border-color: var(--cogx-border, #dfe2e7); font-weight: var(--cogx-font-weight-medium, 500);
+      }
+      .wxp-body { padding: 8px 12px 10px; max-height: 320px; overflow: auto; }
+      .wxp-rows { display: grid; grid-template-columns: 1fr; gap: 2px; }
+      .wxp-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; border-bottom: 1px solid color-mix(in srgb, var(--cogx-border, #dfe2e7) 50%, transparent); }
+      .wxp-row:last-child { border-bottom: 0; }
+      .wxp-name { flex: 1; min-width: 0; font: 10px/1.5 var(--cogx-font-mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .wxp-value { max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cogx-muted-foreground, #777); font: 10px/1.5 var(--cogx-font-mono, monospace); }
+      .wxp-chip { width: 16px; height: 16px; flex: none; border: 1px solid var(--cogx-border, #dfe2e7); border-radius: 4px; }
+      .wxp-vis { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; margin: 8px 0 10px; padding: 8px; border-radius: var(--cogx-radius-md, 9px); background: var(--cogx-muted, #f2f3f5); }
+      .wxp-vis__box {
+        display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 5px;
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff);
+        font: 9px/1 var(--cogx-font-mono, monospace);
+      }
+      .wxp-vis__text { color: var(--cogx-foreground, #16181c); white-space: nowrap; }
+      .wxp-vis__bar { height: 12px; min-width: 2px; background: var(--cogx-ring, #888); border-radius: 2px; }
+      .wxp-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+      .wxp-actions button {
+        border: 1px solid var(--cogx-border, #dfe2e7); border-radius: var(--cogx-radius-sm, 7px);
+        background: var(--cogx-background, #fff); color: inherit; padding: 4px 7px; font: inherit; font-size: 10.5px; cursor: pointer;
+      }
+      .wxp-actions button:hover { background: var(--cogx-accent, #eef0f3); }
+      .wxp-actions button.wxp-primary { background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff); border-color: transparent; }
+      .wxp-out {
+        margin: 8px 0 0; padding: 7px; height: 76px; overflow: auto;
+        border-radius: var(--cogx-radius-md, 9px); background: var(--cogx-muted, #f2f3f5);
+        font: 10px/1.6 var(--cogx-font-mono, monospace); white-space: pre-wrap; word-break: break-all;
+      }
+      .wxp-foot { padding: 7px 12px; border-top: 1px solid var(--cogx-border, #dfe2e7); color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px); }
+    </style>
+  </head>
+  <body>
+    <section class="wxp-probe" id="wxp-probe">
+      <div class="wxp-head">
+        <span class="wxp-mark">13</span>
+        <span class="wxp-title">变量探针 · Vars Probe</span>
+        <span class="wxp-count" id="wxp-count">0 vars</span>
+        <button class="wxp-fold" id="wxp-fold" title="折叠 / 展开">−</button>
+      </div>
+      <div class="wxp-tabs" id="wxp-tabs"></div>
+      <div class="wxp-body">
+        <div class="wxp-vis" id="wxp-vis"></div>
+        <div class="wxp-rows" id="wxp-rows"></div>
+        <div class="wxp-actions">
+          <button class="wxp-primary" data-act="resample">重新采样</button>
+          <button data-act="defs">读取 vars.json</button>
+          <button data-act="snapshot">导出快照</button>
+          <button data-act="emit">emit 广播</button>
+          <button data-act="subscribe">on 订阅</button>
+          <button data-act="classes">公开工具类</button>
+          <button data-act="confirm">confirm</button>
+          <button data-act="window">window（应拒绝）</button>
+        </div>
+        <pre class="wxp-out" id="wxp-out">等待操作…</pre>
+      </div>
+      <div class="wxp-foot">cogx-base.css --cogx-* 前缀 · 主题切换热更新 · .cogx-hover / .cogx-highlight</div>
+    </section>
+    <script>
+      (function () {
+        "use strict";
+        var api = window.cogx || null;
+        var probe = document.getElementById("wxp-probe"), out = document.getElementById("wxp-out");
+        var lines = [], active = "圆角", snapshot = {};
+        var GROUPS = {
+          "颜色": ["background","foreground","card","card-foreground","popover","popover-foreground","primary","primary-foreground","secondary","secondary-foreground","muted","muted-foreground","accent","accent-foreground","destructive","border","input","ring"],
+          "圆角": ["radius","radius-sm","radius-md","radius-lg","radius-xl","radius-2xl","radius-3xl","radius-4xl"],
+          "字体字号": ["font-sans","font-mono","font-weight-normal","font-weight-medium","font-weight-semibold","font-size-2xs","line-height-2xs","font-size-xs","line-height-xs","font-size-sm","line-height-sm","font-size-base","line-height-base","font-size-lg","line-height-lg","font-size-xl","line-height-xl","font-size-2xl","line-height-2xl"],
+          "间距": ["spacing-2xs","spacing-xs","spacing-sm","spacing-md","spacing-lg","spacing-xl","spacing-2xl","spacing-3xl","spacing-4xl"],
+          "窗口外壳": ["cogx-window-background","cogx-window-border","cogx-window-gradient","cogx-titlebar-background","cogx-titlebar-gradient","cogx-surface-texture","cogx-titlebar-foreground","cogx-titlebar-border","cogx-titlebar-height"],
+          "图表与侧栏": ["chart-1","chart-2","chart-3","chart-4","chart-5","sidebar","sidebar-foreground","sidebar-primary","sidebar-primary-foreground","sidebar-accent","sidebar-accent-foreground","sidebar-border","sidebar-ring"]
+        };
+        function log(t) {
+          lines.unshift("[" + new Date().toLocaleTimeString() + "] " + t);
+          lines.length = Math.min(lines.length, 14); out.textContent = lines.join("\n");
+        }
+        function err(e) { return e && e.code ? e.code + " · " + (e.message || "") : String(e); }
+        function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+        function total() { return Object.keys(GROUPS).reduce(function (a, k) { return a + GROUPS[k].length; }, 0); }
+
+        var tabs = document.getElementById("wxp-tabs");
+        Object.keys(GROUPS).forEach(function (g) {
+          var b = document.createElement("button"); b.textContent = g + " " + GROUPS[g].length;
+          b.dataset.group = g; b.addEventListener("click", function () { active = g; sample(); });
+          tabs.appendChild(b);
+        });
+        document.getElementById("wxp-fold").addEventListener("click", function () {
+          probe.classList.toggle("is-collapsed");
+          this.textContent = probe.classList.contains("is-collapsed") ? "+" : "−";
+        });
+
+        function visual(g, names) {
+          var box = document.getElementById("wxp-vis"); box.textContent = "";
+          if (g === "圆角") {
+            names.forEach(function (n) {
+              var d = document.createElement("div"); d.className = "wxp-vis__box";
+              d.style.borderRadius = "var(--cogx-" + n + ", 4px)"; d.textContent = n.replace("radius", "r") || "r";
+              d.title = "--cogx-" + n; box.appendChild(d);
+            });
+          } else if (g === "字体字号") {
+            names.filter(function (n) { return n.indexOf("font-size-") === 0; }).forEach(function (n) {
+              var s = document.createElement("span"); s.className = "wxp-vis__text";
+              s.style.fontSize = "var(--cogx-" + n + ", 12px)"; s.style.lineHeight = "var(--cogx-line-height-" + n.replace("font-size-", "") + ", 1.4)";
+              s.textContent = "Aa 中"; s.title = "--cogx-" + n; box.appendChild(s);
+            });
+          } else if (g === "间距") {
+            names.forEach(function (n) {
+              var d = document.createElement("div"); d.className = "wxp-vis__bar";
+              d.style.width = "var(--cogx-" + n + ", 4px)"; d.title = "--cogx-" + n + " = " + (snapshot["--cogx-" + n] || "—");
+              box.appendChild(d);
+            });
+          } else {
+            names.slice(0, 9).forEach(function (n) {
+              var d = document.createElement("div"); d.className = "wxp-chip";
+              d.style.background = "var(--cogx-" + n + ", #ccc)"; d.title = "--cogx-" + n; box.appendChild(d);
+            });
+            var label = document.createElement("span"); label.className = "wxp-vis__text";
+            label.style.fontSize = "10px"; label.textContent = g + " 色卡 / 令牌";
+            box.appendChild(label);
+          }
+        }
+        function sample() {
+          Object.keys(GROUPS).forEach(function (g) {
+            GROUPS[g].forEach(function (n) { snapshot["--cogx-" + n] = cssVar("--cogx-" + n); });
+          });
+          var names = GROUPS[active], rows = document.getElementById("wxp-rows");
+          rows.textContent = "";
+          names.forEach(function (n) {
+            var key = "--cogx-" + n, row = document.createElement("div"); row.className = "wxp-row";
+            var a = document.createElement("span"); a.className = "wxp-name"; a.textContent = key;
+            var b = document.createElement("span"); b.className = "wxp-value"; b.title = snapshot[key] || "—"; b.textContent = snapshot[key] || "—（回落默认基调）";
+            row.append(a, b); rows.appendChild(row);
+          });
+          Array.prototype.forEach.call(tabs.children, function (b) { b.classList.toggle("is-on", b.dataset.group === active); });
+          document.getElementById("wxp-count").textContent = total() + " vars";
+          visual(active, names);
+          var covered = Object.keys(snapshot).filter(function (k) { return snapshot[k]; }).length;
+          log("采样 " + total() + " 个 --cogx-* 变量 · 有值 " + covered + " · 当前分组 " + active);
+        }
+
+        probe.addEventListener("click", function (ev) {
+          var btn = ev.target.closest("[data-act]"); if (!btn) return;
+          var act = btn.getAttribute("data-act");
+          Promise.resolve().then(function () {
+            if (act === "resample") { sample(); return; }
+            if (!api) { log("预览模式：无 window.cogx"); return; }
+            if (act === "defs") {
+              return api.fetch({ url: "./assets/vars.json" }).then(async function (r) {
+                var d = await r.json();
+                log("vars.json status=" + r.status + " · length=" + (r.headers && r.headers["content-length"] || "?") + " · 分组 " + Object.keys(d.groups).length);
+              });
+            }
+            if (act === "snapshot") {
+              return api.storage.write({ path: "weblet-devtools/snapshot.json", content: snapshot })
+                .then(function () { log("快照已写入 storage（" + Object.keys(snapshot).length + " 个变量）"); });
+            }
+            if (act === "emit") {
+              return api.emit({ event: "weblet-vars-snapshot", data: { radius: snapshot["--cogx-radius"], spacing: snapshot["--cogx-spacing-lg"], font: snapshot["--cogx-font-size-sm"] } })
+                .then(function () { log("emit weblet-vars-snapshot 已广播"); });
+            }
+            if (act === "subscribe") {
+              return api.on({ event: "weblet-vars-snapshot", handler: function (p) {
+                log("收到 " + p.event + " from " + p.sender + " · " + JSON.stringify(p.data));
+              } }).then(function (sub) { log("on 订阅成功 id=" + sub.id); });
+            }
+            if (act === "classes") {
+              probe.classList.toggle("cogx-hover"); probe.classList.toggle("cogx-highlight");
+              log("已切换 .cogx-hover / .cogx-highlight（来自 cogx-base.css）"); return;
+            }
+            if (act === "confirm") {
+              return api.confirm({ title: "变量探针", message: "把当前快照写入 storage？", confirmText: "写入", cancelText: "取消" })
+                .then(function (r) { log("confirm → " + r.confirmed); if (r.confirmed) return api.storage.write({ path: "weblet-devtools/snapshot.json", content: snapshot }); });
+            }
+            if (act === "window") {
+              return api.window.getState().then(function (r) { log("意外成功 " + JSON.stringify(r)); })
+                .catch(function (e) { log("按预期拒绝：" + err(e)); });
+            }
+          }).catch(function (e) { log("失败：" + err(e)); });
+        });
+
+        active = (api && api.config && api.config.group) || "圆角";
+        sample(); log("探针注入完成 · " + (api ? api.instance.pluginId : "浏览器预览"));
+        if (api) {
+          api.on({ event: "config-change", handler: function (p) {
+            log("config-change：" + (p.data && p.data.changes || []).join(","));
+            if (api.config && api.config.group) { active = api.config.group; sample(); }
+          } }).catch(function () {});
+          api.shortcuts.on("weblet-probe-resample", function () { sample(); log("全局事件重新采样"); });
+        }
+      })();
+    </script>
+  </body>
+</html>

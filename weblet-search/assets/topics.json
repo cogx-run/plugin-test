@@ -1,0 +1,5 @@
+{
+  "frontend": ["CSS color-mix", "Web Components", "CSS @layer", "View Transitions", "Container Queries", "OKLCH 色彩", "requestAnimationFrame", "Shadow DOM"],
+  "cogx": ["CogX 插件规范", "CogX Weblet", "window.cogx", "挂载源", "主题变量", "分屏预设"],
+  "rust": ["Tauri 2", "serde", "tokio", "wry", "reqwest", "cargo workspace", "rustfmt", "clippy"]
+}

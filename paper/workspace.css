@@ -1,0 +1,17 @@
+/* workspace.css · 工作区主窗 */
+[data-cogx-workspace-window] [data-cogx-shell-sidebar] {
+  background: var(--sidebar);
+  border-right: 1px solid var(--sidebar-border);
+}
+[data-cogx-workspace-window] [data-cogx-shell-header] {
+  color: var(--sidebar-foreground);
+  background: var(--cogx-titlebar-gradient);
+}
+[data-cogx-workspace-content] { background: var(--background); }
+[data-cogx-workspace-window] [data-cogx-tab][data-cogx-active="true"] {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 -1px 0 var(--ring) inset;
+}
+.cogx-tree-row:hover { background: var(--sidebar-accent); border-radius: var(--radius-sm); }

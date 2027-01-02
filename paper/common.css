@@ -1,0 +1,57 @@
+/* common.css · 纸感 Paper：暖白表面、朱砂强调 */
+:root {
+  color-scheme: light;
+
+  --background: #faf6ef;
+  --foreground: #2c2620;
+  --card: #fffdf9;
+  --card-foreground: #2c2620;
+  --popover: #fffdf9;
+  --popover-foreground: #2c2620;
+
+  --primary: #b4472e;
+  --primary-foreground: #fffaf4;
+  --secondary: #f0e7d9;
+  --secondary-foreground: #4a3f34;
+  --muted: #f1eadf;
+  --muted-foreground: #7b6f62;
+  --accent: #f6e3cf;
+  --accent-foreground: #57361f;
+  --destructive: #c0392b;
+
+  --border: #e7dcc8;
+  --input: #e7dcc8;
+  --ring: #c98a4b;
+
+  --chart-1: #b4472e;
+  --chart-2: #d18a45;
+  --chart-3: #8b9a6b;
+  --chart-4: #6f8e9c;
+  --chart-5: #9b7a9e;
+
+  --sidebar: #f3ecdf;
+  --sidebar-foreground: #2c2620;
+  --sidebar-primary: #b4472e;
+  --sidebar-primary-foreground: #fffaf4;
+  --sidebar-accent: #f6e3cf;
+  --sidebar-accent-foreground: #57361f;
+  --sidebar-border: #e7dcc8;
+  --sidebar-ring: #c98a4b;
+
+  --cogx-window-background: var(--background);
+  --cogx-window-border: color-mix(in srgb, var(--foreground) 14%, var(--border));
+  --cogx-window-gradient: linear-gradient(180deg, color-mix(in srgb, var(--primary) 6%, transparent), transparent 44%);
+  --cogx-titlebar-gradient: linear-gradient(180deg, color-mix(in srgb, var(--ring) 8%, transparent), transparent);
+  --cogx-surface-texture: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--foreground) 5%, transparent) 1px, transparent 0);
+  --cogx-titlebar-background: var(--background);
+  --cogx-titlebar-foreground: var(--foreground);
+  --cogx-titlebar-border: var(--border);
+  --cogx-titlebar-height: 2.35rem;
+}
+
+[data-cogx-shell-main] {
+  background-image: url(./assets/glow.svg);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 420px auto;
+}

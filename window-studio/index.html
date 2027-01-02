@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>窗口工坊 · Solo 与自绘标题栏</title>
+    <meta name="description" content="Solo 自绘标题栏、data-cogx-drag-region、cogx.window 全套窗口控制" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "窗口工坊 · Solo Studio",
+        "description": "自绘标题栏与拖拽区、cogx.window 全套控制、导航栏、插件唤醒与退出",
+        "version": "1.0.0",
+        "keywords": ["demo", "solo", "window", "titlebar", "drag-region"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "solo",
+        "navbar": true,
+        "solo": {
+          "width": 420,
+          "height": 540,
+          "minWidth": 360,
+          "minHeight": 360,
+          "titlebar": false,
+          "resizable": true,
+          "transparent": false
+        },
+        "shortcuts": [
+          { "id": "window-minimize", "title": "窗口工坊：最小化", "scope": "global", "default": "Ctrl+Alt+M" },
+          { "id": "window-state", "title": "窗口工坊：读取窗口状态", "scope": "plugin", "default": "Ctrl+Alt+S" }
+        ],
+        "config": {
+          "accentBar": { "type": "boolean", "title": "标题栏强调色", "default": true }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 窗口工坊
+
+      Solo 独立小窗示例：`meta.solo.titlebar = false` 时系统标题栏与边框不显示，由插件自绘。
+
+      - 顶部 `<header data-cogx-drag-region>` 是宿主识别的拖拽区；区内的按钮、链接、输入控件不触发窗口拖动，点击正常生效
+      - `cogx.window.getState` / `minimize` / `toggleMaximize` / `toggleFullscreen` / `close` 全套测试
+      - Dock iframe 与 Weblet 调用 `cogx.window` 会抛 `NOT_SUPPORTED`，可在 Dock 形态下启动本插件对比
+      - `meta.navbar = true` 让一般插件默认显示左下角导航栏（后退 / 前进 / 刷新 / 主页 / 设置）
+      - 置顶、鼠标穿透、系统标题栏、透明背景、任务栏与开发者调试在「插件详情」中调整；`solo.transparent` 只给默认值，用户手动设置优先
+      - 全局事件 `window-minimize` 需在控制中心绑定；局部 `window-state` 在页面聚焦时按 `Ctrl+Alt+S`
+    </script>
+    <script src="./assets/core.js"></script>
+    <style>
+      .ws-bar { flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--cx-border); background: linear-gradient(180deg, color-mix(in srgb, var(--cx-primary) 9%, var(--cx-card)), var(--cx-card)); user-select: none; }
+      .ws-bar__title { flex: 1; font-size: 12px; font-weight: 600; }
+      .ws-bar__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cx-primary); }
+      .ws-btn { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--cx-muted-fg); cursor: pointer; font: 600 12px/1 var(--cx-mono); }
+      .ws-btn:hover { background: var(--cx-accent); color: var(--cx-fg); }
+      .ws-btn--close:hover { background: color-mix(in srgb, var(--cx-err) 14%, transparent); color: var(--cx-err); }
+      .ws-bar.no-accent { background: var(--cx-card); }
+      .ws-state { display: flex; gap: 8px; flex-wrap: wrap; }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="ws-bar" data-cogx-drag-region id="ws-bar">
+        <span class="ws-bar__dot"></span>
+        <span class="ws-bar__title">窗口工坊 <span class="cx-small cx-muted">· 拖动这里移动窗口</span></span>
+        <button class="ws-btn" data-win="min" title="最小化">─</button>
+        <button class="ws-btn" data-win="max" title="最大化">□</button>
+        <button class="ws-btn" data-win="full" title="全屏">⛶</button>
+        <button class="ws-btn ws-btn--close" data-win="close" title="关闭">✕</button>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，窗口控制 API 不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-card">
+            <div class="cx-card__title">窗口状态 <span class="cx-badge cx-badge--info" id="ws-mode">solo</span></div>
+            <p class="cx-card__desc">由 <span class="cx-mono">cogx.window.getState()</span> 读取，切换后自动刷新。</p>
+            <div class="ws-state" id="ws-state"><span class="cx-badge">未读取</span></div>
+            <div class="cx-actions" style="margin-top: 12px">
+              <button class="cx-btn cx-btn--primary" data-win="state">getState</button>
+              <button class="cx-btn" data-win="min">minimize</button>
+              <button class="cx-btn" data-win="max">toggleMaximize</button>
+              <button class="cx-btn" data-win="full">toggleFullscreen</button>
+              <button class="cx-btn cx-btn--danger" data-win="close">close</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title">自绘标题栏</div>
+              <p class="cx-card__desc"><span class="cx-mono">solo.titlebar = false</span> 时，宿主隐藏系统标题栏；<span class="cx-mono">data-cogx-drag-region</span> 标记的元素按下即开始拖动窗口。</p>
+              <div class="cx-code">cogx.window.getState()  → { maximized, fullscreen }
+cogx.window.minimize()  → { ok: true }</div>
+              <div class="cx-card__foot">标题栏强调色由 <span class="cx-mono">cogx.config.accentBar</span> 控制。</div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">插件启停</div>
+              <p class="cx-card__desc">唤醒同源插件，或结束自身实例（之后 API 抛 NOT_FOUND）。</p>
+              <div class="cx-actions">
+                <button class="cx-btn" id="ws-wake">唤醒导览</button>
+                <button class="cx-btn" id="ws-wake-api">唤醒 API 实验台</button>
+                <button class="cx-btn cx-btn--danger" id="ws-exit">plugin.exit</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-card cx-card--flat">
+            <div class="cx-card__title">形态对照</div>
+            <table class="cx-table" style="margin-top: 8px">
+              <thead><tr><th>形态</th><th>cogx.window</th><th>导航栏</th><th>壁纸</th></tr></thead>
+              <tbody>
+                <tr><td>Dock iframe</td><td class="cx-mono">NOT_SUPPORTED</td><td>可选</td><td>不支持</td></tr>
+                <tr><td>Solo 一般插件</td><td class="cx-mono">支持</td><td>本例开启</td><td>不支持</td></tr>
+                <tr><td>Weblet</td><td class="cx-mono">NOT_SUPPORTED</td><td>默认开启</td><td>不支持</td></tr>
+                <tr><td>壁纸模式</td><td class="cx-mono">NOT_SUPPORTED</td><td>不显示</td><td>本形态</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">事件日志</span>
+            <span class="cx-section__hint">宿主推送与窗口操作记录</span>
+            <button class="cx-btn" id="log-clear" style="margin-left: auto">清空</button>
+          </div>
+          <pre class="cx-log" id="cx-log"></pre>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        function state(win) {
+          var box = CxDemo.el("ws-state"); box.textContent = "";
+          [["maximized", win.maximized], ["fullscreen", win.fullscreen]].forEach(function (p) {
+            var s = document.createElement("span");
+            s.className = "cx-badge " + (p[1] ? "cx-badge--ok" : "");
+            s.textContent = p[0] + " = " + String(p[1]); box.appendChild(s);
+          });
+        }
+        async function action(act) {
+          if (!api) throw new Error("未注入 window.cogx");
+          var result;
+          switch (act) {
+            case "state": result = await api.window.getState(); state(result); break;
+            case "min": result = await api.window.minimize(); break;
+            case "max": result = await api.window.toggleMaximize(); state(result); break;
+            case "full": result = await api.window.toggleFullscreen(); state(result); break;
+            case "close": result = await api.window.close(); break;
+          }
+          CxDemo.log("cx-log", "window." + act + " → " + CxDemo.pretty(result), "ok");
+          return result;
+        }
+        document.addEventListener("click", function (ev) {
+          var btn = ev.target.closest("[data-win]");
+          if (!btn) return;
+          Promise.resolve().then(function () { return action(btn.getAttribute("data-win")); })
+            .catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+        });
+        CxDemo.bindAll({
+          "ws-wake": function () { return api.plugin.run({ target: "guide" }); },
+          "ws-wake-api": function () { return api.plugin.run({ target: "api-lab" }); },
+          "ws-exit": function () { return api.plugin.exit(); },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+        if (api) {
+          CxDemo.el("ws-mode").textContent = api.instance.mode;
+          CxDemo.el("ws-bar").classList.toggle("no-accent", api.config && api.config.accentBar === false);
+          if (api.instance.mode === "solo") action("state").catch(function () {});
+          var off1 = api.shortcuts.on("window-minimize", function () { CxDemo.log("cx-log", "全局事件 window-minimize → 最小化", "info"); action("min").catch(function () {}); });
+          var off2 = api.shortcuts.on("window-state", function () { CxDemo.log("cx-log", "局部快捷键读取窗口状态", "info"); action("state").catch(function () {}); });
+          window.addEventListener("beforeunload", function () { off1(); off2(); });
+          CxDemo.watchHost("cx-log", function (p) {
+            if (p.event === "config-change") CxDemo.el("ws-bar").classList.toggle("no-accent", api.config && api.config.accentBar === false);
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weblet 创作胶囊 · 计时与二进制存储</title>
+    <meta name="description" content="Weblet 浮动胶囊注入：宿主 timer 全家桶、storage ArrayBuffer 二进制、confirm / notify、显式关闭导航栏" />
+    <link rel="icon" href="./icon.png" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "Weblet 创作胶囊 · Canvas Pod",
+        "description": "把 Excalidraw 包成网页小窗，注入左下浮动胶囊；演示 timer.every/after/at/clear、storage 二进制 ArrayBuffer、confirm 与显式关闭导航栏",
+        "version": "1.0.0",
+        "keywords": ["demo", "weblet", "timer", "arraybuffer", "confirm", "capsule"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "solo",
+        "navbar": false,
+        "solo": {
+          "width": 1360,
+          "height": 880,
+          "titlebar": true,
+          "resizable": true
+        },
+        "weblet": {
+          "url": "https://excalidraw.com/",
+          "openExternal": ["*.excalidraw.com", "*.github.io"]
+        },
+        "shortcuts": [
+          { "id": "weblet-canvas-pod", "title": "Weblet 创作胶囊：展开 / 收起", "scope": "global", "default": "Ctrl+Alt+C" },
+          { "id": "weblet-canvas-save", "title": "Weblet 创作胶囊：保存二进制快照", "scope": "plugin", "default": "Ctrl+Alt+K" }
+        ],
+        "config": {
+          "intervalSec": { "type": "integer", "title": "自动保存提醒间隔（秒）", "default": 20, "minimum": 5, "maximum": 300 },
+          "autoStart": { "type": "boolean", "title": "启动时开启计时守护", "default": false },
+          "podSide": { "type": "string", "title": "胶囊位置", "enum": ["left", "right"], "default": "left" }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # Weblet 创作胶囊
+
+      **注入形态：左下角浮动胶囊**（点击展开成小工具盘），是占用最低的一形态；本例还显式写 `navbar: false`，用来对照「Weblet 缺省显示导航栏」的规则。
+
+      - **宿主计时全家桶**：`cogx.timer.every` 周期提醒、`timer.after` 延时、`timer.at` 定点、`timer.clear` 取消；计时在宿主，页面隐藏不丢，回调带 `{ now, elapsed, missed }`
+      - **二进制存储**：`cogx.storage.write({ content: ArrayBuffer })` 写入，`read({ responseType: "binary" })` 读回并校验字节长度，验证 `ArrayBuffer` 在插件 API 中的完整链路
+      - **交互**：`cogx.confirm` 二次确认清数据、`cogx.notify` 通知卡、`cogx.openUrl` 外跳；`openExternal` 只写子域通配，站内导航留在窗口内
+      - **配置**：`cogx.config` 控制提醒间隔、是否自动开启守护、胶囊停靠侧；`config-change` 事件热更新
+      - **本地读取**：`cogx.fetch("./assets/templates.json")` 读模板清单，以 `index.html` 虚拟根为基准
+      - **主题**：胶囊用 `--cogx-card`、`--cogx-primary`、`--cogx-radius-4xl`（大圆角胶囊）、`--cogx-spacing-*` 等前缀变量，随主题热更新
+      - Weblet 强制系统标题栏、不透明、不支持壁纸与 `cogx.window`
+    </script>
+    <style>
+      .wxc-pod {
+        position: fixed; left: 16px; bottom: 16px; z-index: 2147483000;
+        display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+        font: var(--cogx-font-weight-normal, 400) var(--cogx-font-size-xs, 12px)/1.5 var(--cogx-font-sans, system-ui, sans-serif);
+        color: var(--cogx-card-foreground, #16181c);
+      }
+      .wxc-pod.is-right { left: auto; right: 16px; align-items: flex-end; }
+      .wxc-bubble {
+        display: flex; align-items: center; gap: 8px; padding: 8px 14px 8px 8px;
+        border: 1px solid var(--cogx-border, #dfe2e7);
+        border-radius: var(--cogx-radius-4xl, 26px);
+        background: var(--cogx-card, #fff); color: inherit; cursor: pointer;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, .2);
+      }
+      .wxc-bubble__mark {
+        width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 999px;
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff);
+        font: var(--cogx-font-weight-semibold, 600) 10px/1 var(--cogx-font-mono, monospace);
+      }
+      .wxc-bubble__text { font-weight: var(--cogx-font-weight-medium, 500); }
+      .wxc-bubble__pulse { width: 7px; height: 7px; border-radius: 999px; background: var(--cogx-muted-foreground, #999); }
+      .wxc-bubble__pulse.is-on { background: var(--cogx-ring, #16a34a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cogx-ring, #16a34a) 24%, transparent); }
+      .wxc-panel {
+        width: 292px; max-width: calc(100vw - 32px);
+        border: 1px solid var(--cogx-border, #dfe2e7);
+        border-radius: var(--cogx-radius-xl, 14px);
+        background: var(--cogx-card, #fff); color: inherit;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, .22); overflow: hidden;
+      }
+      .wxc-panel[hidden] { display: none; }
+      .wxc-panel__head {
+        padding: 10px 12px; border-bottom: 1px solid var(--cogx-border, #dfe2e7);
+        background: linear-gradient(180deg, color-mix(in srgb, var(--cogx-primary, #2a2f38) 8%, transparent), transparent);
+        font-weight: var(--cogx-font-weight-semibold, 600); font-size: var(--cogx-font-size-sm, 14px);
+      }
+      .wxc-panel__body { padding: 12px; }
+      .wxc-stat { display: flex; gap: 8px; align-items: baseline; margin-bottom: 10px; }
+      .wxc-stat b { font: var(--cogx-font-weight-semibold, 600) var(--cogx-font-size-xl, 20px)/1 var(--cogx-font-mono, monospace); }
+      .wxc-stat span { color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px); }
+      .wxc-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+      .wxc-actions button {
+        border: 1px solid var(--cogx-border, #dfe2e7); border-radius: var(--cogx-radius-sm, 7px);
+        background: var(--cogx-background, #fff); color: inherit; padding: 5px 8px;
+        font: inherit; font-size: 10.5px; cursor: pointer;
+      }
+      .wxc-actions button:hover { background: var(--cogx-accent, #eef0f3); }
+      .wxc-actions button.wxc-primary { background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff); border-color: transparent; }
+      .wxc-actions button.is-on { border-color: var(--cogx-ring, #16a34a); color: var(--cogx-ring, #16a34a); }
+      .wxc-out {
+        margin: 10px 0 0; padding: 8px; height: 96px; overflow: auto;
+        border-radius: var(--cogx-radius-md, 9px); background: var(--cogx-muted, #f2f3f5);
+        font: 10px/1.6 var(--cogx-font-mono, monospace); white-space: pre-wrap; word-break: break-all;
+      }
+      .wxc-foot { padding: 7px 12px; border-top: 1px solid var(--cogx-border, #dfe2e7); color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px); }
+    </style>
+  </head>
+  <body>
+    <div class="wxc-pod" id="wxc-pod">
+      <div class="wxc-panel" id="wxc-panel" hidden>
+        <div class="wxc-panel__head">创作守护 · Canvas Pod</div>
+        <div class="wxc-panel__body">
+          <div class="wxc-stat"><b id="wxc-ticks">0</b><span>宿主计时回调次数 · every / after / at 共用计数</span></div>
+          <div class="wxc-actions">
+            <button class="wxc-primary" data-act="every">timer.every</button>
+            <button data-act="after">timer.after</button>
+            <button data-act="at">timer.at</button>
+            <button data-act="clear">timer.clear</button>
+            <button data-act="binary">写 ArrayBuffer</button>
+            <button data-act="read">读二进制</button>
+            <button data-act="templates">模板清单</button>
+            <button data-act="confirm">confirm 清理</button>
+            <button data-act="notify">notify</button>
+            <button data-act="url">openUrl</button>
+            <button data-act="window">window（应拒绝）</button>
+          </div>
+          <pre class="wxc-out" id="wxc-out">等待操作…</pre>
+        </div>
+        <div class="wxc-foot">宿主计时不随页面隐藏丢失 · navbar 显式 false · --cogx-radius-4xl 胶囊</div>
+      </div>
+      <button class="wxc-bubble" id="wxc-bubble">
+        <span class="wxc-bubble__mark">14</span>
+        <span class="wxc-bubble__text">创作守护</span>
+        <span class="wxc-bubble__pulse" id="wxc-pulse"></span>
+      </button>
+    </div>
+    <script>
+      (function () {
+        "use strict";
+        var api = window.cogx || null;
+        var out = document.getElementById("wxc-out"), lines = [], ids = [], ticks = 0;
+        function log(t) {
+          lines.unshift("[" + new Date().toLocaleTimeString() + "] " + t);
+          lines.length = Math.min(lines.length, 15); out.textContent = lines.join("\n");
+        }
+        function err(e) { return e && e.code ? e.code + " · " + (e.message || "") : String(e); }
+        function cfg() { return (api && api.config) || {}; }
+        function pulse(on) { document.getElementById("wxc-pulse").classList.toggle("is-on", on); }
+        function bump(ctx) {
+          ticks += 1; document.getElementById("wxc-ticks").textContent = String(ticks);
+          if (ctx && ticks % 5 === 1) log("ctx now=" + ctx.now + " elapsed=" + ctx.elapsed + " missed=" + ctx.missed);
+        }
+        document.getElementById("wxc-bubble").addEventListener("click", function () {
+          var p = document.getElementById("wxc-panel"); p.hidden = !p.hidden;
+        });
+        if (cfg().podSide === "right") document.getElementById("wxc-pod").classList.add("is-right");
+        log("胶囊注入完成 · " + (api ? api.instance.pluginId : "浏览器预览") + " · navbar=false");
+
+        document.getElementById("wxc-panel").addEventListener("click", function (ev) {
+          var btn = ev.target.closest("[data-act]"); if (!btn) return;
+          var act = btn.getAttribute("data-act");
+          Promise.resolve().then(function () {
+            if (!api) { log("预览模式：无 window.cogx"); return; }
+            var interval = Number(cfg().intervalSec || 20) * 1000;
+            if (act === "every") {
+              if (ids.length) return log("已有计时器，先点 timer.clear");
+              return api.timer.every({ ms: interval, handler: bump }).then(function (r) {
+                ids.push(r.id); pulse(true); log("timer.every id=" + r.id + " ms=" + interval);
+              });
+            }
+            if (act === "after") return api.timer.after({ ms: 1500, handler: function () { bump(); log("timer.after 触发（1.5s）"); } }).then(function () { log("timer.after 已注册"); });
+            if (act === "at") return api.timer.at({ time: Date.now() + 4000, handler: function () { bump(); log("timer.at 触发（+4s）"); } }).then(function () { log("timer.at 已注册"); });
+            if (act === "clear") {
+              var list = ids.slice(); ids = [];
+              return Promise.all(list.map(function (id) { return api.timer.clear({ id: id }); }))
+                .then(function () { pulse(false); log("timer.clear 清除 " + list.length + " 个周期计时"); });
+            }
+            if (act === "binary") {
+              var buf = new Uint8Array(64);
+              for (var i = 0; i < buf.length; i++) buf[i] = (i * 7 + 13) & 255;
+              return api.storage.write({ path: "weblet-canvas/snapshot.bin", content: buf.buffer })
+                .then(function () { log("已写入 ArrayBuffer(64 bytes) 到 storage"); });
+            }
+            if (act === "read") {
+              return api.storage.read({ path: "weblet-canvas/snapshot.bin", responseType: "binary" }).then(function (r) {
+                var c = r.content;
+                log("读回 " + (c instanceof ArrayBuffer ? "ArrayBuffer(" + c.byteLength + ")" : typeof c) + " · 首字节 " + (c instanceof ArrayBuffer ? new Uint8Array(c)[0] : "—"));
+              });
+            }
+            if (act === "templates") {
+              return api.fetch({ url: "./assets/templates.json" }).then(async function (r) {
+                var d = await r.json();
+                log("templates.json status=" + r.status + " · " + d.templates.length + " 个模板 · " + d.templates.join(" / "));
+              });
+            }
+            if (act === "confirm") {
+              return api.confirm({ title: "创作守护", message: "清空计时器与二进制快照？", confirmText: "清空", cancelText: "保留" })
+                .then(function (r) {
+                  log("confirm → " + r.confirmed);
+                  if (!r.confirmed) return;
+                  return Promise.all(ids.map(function (id) { return api.timer.clear({ id: id }); })).then(function () {
+                    ids = []; pulse(false);
+                    return api.storage.delete({ path: "weblet-canvas/snapshot.bin" });
+                  }).then(function () { log("已清理"); });
+                });
+            }
+            if (act === "notify") return api.notify({ title: "Weblet 创作胶囊", body: "记得保存画布", data: { from: "weblet-canvas" } }).then(function () { log("notify 已发送"); });
+            if (act === "url") return api.openUrl({ url: "https://cogx.run/" }).then(function () { log("openUrl 已请求"); });
+            if (act === "window") return api.window.minimize().then(function () { log("意外成功"); })
+              .catch(function (e) { log("按预期拒绝：" + err(e)); });
+          }).catch(function (e) { log("失败：" + err(e)); });
+        });
+
+        if (api) {
+          if (cfg().autoStart) {
+            api.timer.every({ ms: Number(cfg().intervalSec || 20) * 1000, handler: bump })
+              .then(function (r) { ids.push(r.id); pulse(true); log("autoStart 已开启守护 id=" + r.id); })
+              .catch(function (e) { log(err(e)); });
+          }
+          api.on({ event: "config-change", handler: function (p) {
+            log("config-change：" + (p.data && p.data.changes || []).join(","));
+            document.getElementById("wxc-pod").classList.toggle("is-right", cfg().podSide === "right");
+          } }).catch(function () {});
+          api.on({ event: "visibility-change", handler: function (p) { log("visibility-change visible=" + (p.data && p.data.visible)); } }).catch(function () {});
+          api.shortcuts.on("weblet-canvas-pod", function () {
+            var p = document.getElementById("wxc-panel"); p.hidden = !p.hidden; log("全局事件开合胶囊");
+          });
+          api.shortcuts.on("weblet-canvas-save", function () {
+            var buf = new Uint8Array(32); crypto.getRandomValues(buf);
+            api.storage.write({ path: "weblet-canvas/snapshot.bin", content: buf.buffer })
+              .then(function () { log("局部快捷键保存二进制快照 32 bytes"); }).catch(function (e) { log(err(e)); });
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

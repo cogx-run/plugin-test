@@ -1,0 +1,54 @@
+/* common-tokens.css · 霓虹网格：极端档「非颜色变量」全覆盖
+   把圆角压到 0、字号与间距放大、字重加粗、标题栏加高，用肉眼就能验证主题变量生效范围。 */
+:root {
+  /* 圆角：全部 0，直角网格风 */
+  --radius: 0rem;
+  --radius-sm: 0rem;
+  --radius-md: 0rem;
+  --radius-lg: 0rem;
+  --radius-xl: 0rem;
+  --radius-2xl: 0rem;
+  --radius-3xl: 0rem;
+  --radius-4xl: 0rem;
+
+  /* 字体与字重 */
+  --font-sans: "Segoe UI", "Arial", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Consolas", "Cascadia Code", monospace;
+  --font-weight-normal: 500;
+  --font-weight-medium: 700;
+  --font-weight-semibold: 900;
+
+  /* 字号与行高：整体放大两档 */
+  --font-size-2xs: 0.8125rem;
+  --line-height-2xs: 1.25rem;
+  --font-size-xs: 0.9375rem;
+  --line-height-xs: 1.375rem;
+  --font-size-sm: 1.0625rem;
+  --line-height-sm: 1.625rem;
+  --font-size-base: 1.25rem;
+  --line-height-base: 1.875rem;
+  --font-size-lg: 1.5rem;
+  --line-height-lg: 2.125rem;
+  --font-size-xl: 1.75rem;
+  --line-height-xl: 2.375rem;
+  --font-size-2xl: 2.25rem;
+  --line-height-2xl: 2.875rem;
+
+  /* 4px 网格间距：压力测试档，约为默认基调两倍 */
+  --spacing-2xs: 0.25rem;
+  --spacing-xs: 0.5rem;
+  --spacing-sm: 1rem;
+  --spacing-md: 1.5rem;
+  --spacing-lg: 2rem;
+  --spacing-xl: 3rem;
+  --spacing-2xl: 4rem;
+  --spacing-3xl: 6rem;
+  --spacing-4xl: 8rem;
+
+  /* 窗口外壳令牌：加高标题栏、双向网格纹理、荧光渐变 */
+  --cogx-titlebar-height: 3rem;
+  --cogx-window-gradient: linear-gradient(180deg, color-mix(in srgb, var(--primary) 12%, transparent), transparent 32%);
+  --cogx-titlebar-gradient: linear-gradient(180deg, color-mix(in srgb, var(--ring) 16%, transparent), transparent);
+  --cogx-surface-texture: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ring) 7%, transparent) 0 1px, transparent 1px 24px);
+  --cogx-window-border: color-mix(in srgb, var(--ring) 46%, var(--border));
+}

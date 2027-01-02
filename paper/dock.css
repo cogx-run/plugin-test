@@ -1,0 +1,18 @@
+/* dock.css · 独立插件坞：纸质卡片与柔和阴影 */
+[data-cogx-dock-shell] {
+  background: color-mix(in srgb, var(--sidebar) 92%, transparent);
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-xl);
+}
+[data-cogx-dock-titlebar] { color: var(--sidebar-foreground); }
+[data-cogx-dock-card] {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+[data-cogx-dock-card][data-cogx-running="true"] { border-color: var(--ring); }
+[data-cogx-dock-card][data-cogx-active="true"] {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+[data-cogx-dock-grid] { gap: var(--spacing-lg); }

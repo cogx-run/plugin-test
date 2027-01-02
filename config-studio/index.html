@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>配置工坊 · cogx.config</title>
+    <meta name="description" content="JSON Schema 配置表单全类型覆盖、config-change 与即时预览" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "配置工坊 · cogx.config",
+        "description": "string / integer / boolean / enum / 多选 / 多值输入全类型表单，验证 config-change 与页面热更新",
+        "version": "1.0.0",
+        "keywords": ["demo", "config", "schema", "form"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "config-refresh", "title": "刷新配置快照", "scope": "plugin", "default": "Ctrl+Alt+R" }
+        ],
+        "config": {
+          "greeting": {
+            "type": "string",
+            "title": "问候语",
+            "description": "预览区顶部文案",
+            "default": "你好，CogX",
+            "minLength": 1
+          },
+          "fontSize": {
+            "type": "integer",
+            "title": "预览字号",
+            "description": "10 – 32",
+            "default": 18,
+            "minimum": 10,
+            "maximum": 32
+          },
+          "highlight": {
+            "type": "boolean",
+            "title": "强调底纹",
+            "default": true
+          },
+          "layout": {
+            "type": "string",
+            "title": "预览布局",
+            "enum": ["card", "plain", "compact"],
+            "default": "card"
+          },
+          "badges": {
+            "type": "array",
+            "title": "显示的徽标（多选）",
+            "items": { "type": "string", "enum": ["storage", "timer", "window", "fetch"] },
+            "minItems": 1,
+            "maxItems": 4,
+            "default": ["storage", "timer"]
+          },
+          "tags": {
+            "type": "array",
+            "title": "自定义标签（多值）",
+            "items": { "type": "string" },
+            "default": ["demo", "config"]
+          }
+        }
+      }
+    </script>
+    <template id="cogx-readme">
+      <style>
+        .doc { font: 13px/1.7 system-ui, sans-serif; color: var(--foreground, #222); }
+        .doc code { font-family: var(--font-mono, monospace); background: rgba(127, 127, 127, .12); padding: 1px 5px; border-radius: 4px; }
+        .doc li { margin: 4px 0; }
+      </style>
+      <div class="doc">
+        <h3>配置工坊</h3>
+        <p>这个插件用 <code>&lt;template id="cogx-readme"&gt;</code> 写说明书，演示 HTML 形式：脚本与内联事件会被清理，内容渲染在 Shadow DOM 里。</p>
+        <ul>
+          <li><code>meta.config</code> 覆盖字符串、整数、布尔、单选 enum、多选 array + items.enum、多值 array。</li>
+          <li>在控制中心「插件详情」修改任意配置，宿主整体替换 <code>cogx.config</code> 并推送 <code>config-change</code>。</li>
+          <li>本页订阅该事件后即时重绘预览区，并展示 <code>data.changes</code>。</li>
+          <li>局部快捷键 <code>Ctrl+Alt+R</code> 可手动刷新快照。</li>
+        </ul>
+      </div>
+    </template>
+    <script src="./assets/core.js"></script>
+    <style>
+      .cfg-preview { border: 1px solid var(--cx-border); border-radius: var(--cx-radius); padding: 16px; background: var(--cx-card); transition: all 200ms ease; }
+      .cfg-preview[data-layout="plain"] { border: 0; border-radius: 0; padding: 4px; background: transparent; }
+      .cfg-preview[data-layout="compact"] { padding: 8px; }
+      .cfg-preview.is-highlight { background: color-mix(in srgb, var(--cx-primary) 8%, var(--cx-card)); border-color: var(--cx-primary); }
+      .cfg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">04</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">配置工坊</div>
+          <div class="cx-header__sub">JSON Schema 表单 · cogx.config · config-change</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--ok" id="cfg-live">已连接</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，cogx.config 与推送不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-card">
+            <div class="cx-card__title">即时预览</div>
+            <p class="cx-card__desc">在控制中心「插件详情」修改配置后，本页会收到 config-change 并立刻重绘。</p>
+            <div class="cfg-preview" id="cfg-preview" data-layout="card">
+              <div id="cfg-greeting" style="font-weight: 600">你好，CogX</div>
+              <div class="cx-small cx-muted" id="cfg-meta">字号 18px · 布局 card</div>
+              <div class="cfg-chips" id="cfg-chips"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title">当前生效配置</div>
+              <p class="cx-card__desc">cogx.config：合法存储值 → default → null</p>
+              <pre class="cx-code" id="cfg-json">—</pre>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">字段声明</div>
+              <p class="cx-card__desc">cogx.meta.config · 控制中心据此生成表单</p>
+              <table class="cx-table"><thead><tr><th>字段</th><th>类型</th><th>约束</th></tr></thead><tbody id="cfg-schema"></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-card">
+            <div class="cx-card__title">变更推送</div>
+            <p class="cx-card__desc">最近一次 config-change 的 data.changes，以及 instance-change 的语言 / 授权变化。</p>
+            <div class="cx-actions" style="margin-bottom: 10px">
+              <button class="cx-btn cx-btn--primary" id="cfg-refresh">刷新快照</button>
+              <button class="cx-btn" id="cfg-sim">模拟一次预览刷新</button>
+            </div>
+            <pre class="cx-code" id="cfg-changes">尚未收到变更</pre>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">事件日志</span>
+            <span class="cx-section__hint">宿主推送与调用记录</span>
+            <button class="cx-btn" id="log-clear" style="margin-left: auto">清空</button>
+          </div>
+          <pre class="cx-log" id="cx-log"></pre>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        var schema = api && api.meta ? api.meta.config : {};
+        Object.keys(schema).forEach(function (key) {
+          var d = schema[key], tr = document.createElement("tr");
+          var a = document.createElement("td"); a.className = "cx-mono"; a.textContent = key;
+          var b = document.createElement("td"); b.textContent = d.type || "—";
+          var constraints = [];
+          if (d.minimum !== undefined) constraints.push("min " + d.minimum);
+          if (d.maximum !== undefined) constraints.push("max " + d.maximum);
+          if (d.minLength !== undefined) constraints.push("minLength " + d.minLength);
+          if (d.minItems !== undefined) constraints.push("minItems " + d.minItems);
+          if (d.maxItems !== undefined) constraints.push("maxItems " + d.maxItems);
+          if (d.enum) constraints.push("enum " + d.enum.join("/"));
+          if (d.items && d.items.enum) constraints.push("items.enum " + d.items.enum.join("/"));
+          var c = document.createElement("td"); c.className = "cx-small cx-muted"; c.textContent = constraints.join(" · ") || "—";
+          tr.append(a, b, c); CxDemo.el("cfg-schema").appendChild(tr);
+        });
+
+        function render() {
+          var cfg = (api && api.config) || {};
+          CxDemo.el("cfg-json").textContent = CxDemo.pretty(cfg);
+          var preview = CxDemo.el("cfg-preview");
+          var greeting = cfg.greeting || "你好，CogX";
+          var size = cfg.fontSize || 18;
+          CxDemo.el("cfg-greeting").textContent = greeting;
+          CxDemo.el("cfg-greeting").style.fontSize = size + "px";
+          CxDemo.el("cfg-meta").textContent = "字号 " + size + "px · 布局 " + (cfg.layout || "card");
+          preview.setAttribute("data-layout", cfg.layout || "card");
+          preview.classList.toggle("is-highlight", Boolean(cfg.highlight));
+          var chips = CxDemo.el("cfg-chips"); chips.textContent = "";
+          (cfg.badges || []).forEach(function (b) {
+            var s = document.createElement("span"); s.className = "cx-badge cx-badge--info"; s.textContent = b; chips.appendChild(s);
+          });
+          (cfg.tags || []).forEach(function (t) {
+            var s = document.createElement("span"); s.className = "cx-badge"; s.textContent = "#" + t; chips.appendChild(s);
+          });
+        }
+        render();
+
+        CxDemo.bindAll({
+          "cfg-refresh": function () { render(); CxDemo.log("cx-log", "已刷新 cogx.config 快照", "ok"); },
+          "cfg-sim": function () { render(); CxDemo.log("cx-log", "预览已按当前配置重绘", "ok"); },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+
+        if (api) {
+          var off = api.shortcuts.on("config-refresh", function () { render(); CxDemo.log("cx-log", "局部快捷键刷新配置快照", "info"); });
+          window.addEventListener("beforeunload", function () { if (off) off(); });
+          CxDemo.watchHost("cx-log", function (p) {
+            if (p.event === "config-change" || p.event === "instance-change") {
+              CxDemo.el("cfg-changes").textContent = p.event + " · changes = " + JSON.stringify(p.data && p.data.changes) + "\n" + CxDemo.pretty(p.data);
+              render();
+            }
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

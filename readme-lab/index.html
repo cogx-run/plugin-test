@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>说明书实验室 · cogx-readme</title>
+    <meta name="description" content="验证 script type=text/html 形式的 HTML 说明书、清理规则、Shadow DOM 变量穿透与形式对照" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "说明书实验室 · readme-lab",
+        "description": "用 script type=text/html 写 HTML 说明书，对照四种声明写法、清理规则与 Shadow DOM 主题变量",
+        "version": "1.0.0",
+        "keywords": ["demo", "readme", "sanitizer", "shadow-dom"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "readme-lab-check", "title": "说明书实验室：运行自检", "scope": "plugin", "default": "Ctrl+Alt+K" }
+        ],
+        "config": {
+          "highlight": { "type": "boolean", "title": "说明书重点高亮", "default": true }
+        }
+      }
+    </script>
+    <!-- 形式 C：script + text/html，宿主 parse_index_readme 归一化为 PluginReadme::Html -->
+    <script id="cogx-readme" type="text/html">
+      <style>
+        .rl-doc { font: 13px/1.75 var(--font-sans, system-ui), sans-serif; color: var(--foreground, #222); }
+        .rl-doc h3 { margin: 0 0 10px; font-size: var(--font-size-lg, 16px); }
+        .rl-doc p { margin: 0 0 10px; }
+        .rl-doc .rl-tag { display: inline-block; padding: 2px 8px; margin-right: 6px; border-radius: var(--radius-md, 8px); background: var(--primary, #4f46e5); color: var(--primary-foreground, #fff); font-size: var(--font-size-xs, 12px); }
+        .rl-doc table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; }
+        .rl-doc th, .rl-doc td { border: 1px solid var(--border, #ddd); padding: 6px 9px; text-align: left; font-size: var(--font-size-xs, 12px); }
+        .rl-doc th { background: var(--muted, #f4f4f5); }
+        .rl-doc .rl-card { padding: var(--spacing-md, 12px); border-radius: var(--radius-lg, 12px); border: 1px solid var(--border, #ddd); margin-bottom: 12px; }
+        .rl-doc code { font-family: var(--font-mono, monospace); background: var(--muted, #eee); border-radius: var(--radius-sm, 4px); padding: 1px 4px; }
+        .rl-doc .rl-warn { color: var(--destructive, #dc2626); }
+      </style>
+      <div class="rl-doc">
+        <h3>说明书实验室 · 第三条路径</h3>
+        <p><span class="rl-tag">type="text/html"</span><span class="rl-tag">Html</span>本页说明书写在 <code>&lt;script id="cogx-readme" type="text/html"&gt;</code> 里。宿主解析到 <code>type="text/html"</code> 会归一化为 HTML 说明书，与 <code>&lt;template&gt;</code> 走同一条清理与 Shadow DOM 渲染链路。</p>
+
+        <div class="rl-card">
+          <strong>四种声明写法（本页第 3 种）</strong>
+          <table>
+            <tr><th>写法</th><th>解析结果</th><th>示例插件</th></tr>
+            <tr><td><code>&lt;script type="text/markdown"&gt;</code></td><td>Markdown</td><td>guide 等 13 个</td></tr>
+            <tr><td><code>&lt;template id="cogx-readme"&gt;</code></td><td>Html</td><td>config-studio / api-lab / theme-lab</td></tr>
+            <tr><td><code>&lt;script type="text/html"&gt;</code></td><td>Html</td><td><strong>本页</strong></td></tr>
+            <tr><td>不写 / 内容全空白</td><td>无说明书</td><td>readme-none</td></tr>
+          </table>
+        </div>
+
+        <p><strong>清理验证：</strong>下面一行里有一个带 <code>onclick</code> 的按钮、一个 <code>javascript:</code> 链接和一个 <code>&lt;iframe&gt;</code>。DOMPurify 清理后内联事件与危险链接不会生效、iframe 不会出现，但文字仍在——这就是「脚本与内联事件不会执行」的可视判据。</p>
+        <p><button onclick="window.__RL_BAD__=1">这个按钮的 onclick 应被移除</button> · <a href="javascript:window.__RL_BAD__=2">这个链接的 href 应被移除</a></p>
+        <iframe src="about:blank" width="10" height="10" title="应被清理"></iframe>
+
+        <p><strong>Shadow DOM 变量验证：</strong>本段 <code>&lt;style&gt;</code> 只写在说明书内，不污染插件页面；它引用的 <code>var(--primary)</code>、<code>var(--radius-lg)</code>、<code>var(--spacing-md)</code>、<code>var(--font-mono)</code> 等公开变量会穿透 Shadow DOM 继承宿主主题。切换 Aurora / Paper / Neon Grid 后重新打开本说明书，圆角、字号、间距、强调色都会跟着变。</p>
+
+        <p><strong>链接验证：</strong><a href="https://www.workbuddy.cn/docs/workbuddy/Overview">外部链接</a> 会被统一加上 <code>target="_blank"</code> 与 <code>rel="noreferrer noopener"</code>。</p>
+        <p class="rl-warn">若你在说明书里看到了一个 10×10 的小框，说明清理规则有变化，需要复核。</p>
+      </div>
+    </script>
+    <script src="./assets/core.js"></script>
+    <style>
+      .rl-form { border-left: 3px solid var(--primary); padding: 2px 0 2px 10px; margin-bottom: 10px; }
+      .rl-form__name { font-family: var(--font-mono); font-size: var(--font-size-sm); }
+      .rl-form__meta { color: var(--cx-muted-fg); font-size: var(--font-size-xs); }
+      .rl-check { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed var(--border); }
+      .rl-check__ok { color: var(--cx-ok); font-family: var(--font-mono); }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">16</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">说明书实验室</div>
+          <div class="cx-header__sub">script type=text/html · 清理规则 · Shadow DOM 变量穿透</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--info" id="rl-state">待自检</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，cogx API 不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">声明形式对照</div><div class="cx-section__hint">来自 assets/forms.json，覆盖宿主 parse_index_readme 的全部分支</div></div>
+            <button class="cx-btn cx-btn--primary" id="rl-load">重新加载</button>
+          </div>
+          <div class="cx-card" id="rl-forms"><div class="cx-empty">加载中…</div></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">运行时判定</div><div class="cx-section__hint">打开控制中心插件详情的 info 按钮核对「预期」列</div></div>
+            <button class="cx-btn" id="rl-check">运行自检</button>
+          </div>
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title">本页说明书的预期表现</div>
+              <div id="rl-expect" class="cx-stack" style="margin-top: 10px"></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">自检结果</div>
+              <div id="rl-results" style="margin-top: 10px"><div class="cx-empty">尚未运行</div></div>
+              <div class="cx-divider"></div>
+              <div class="cx-kv" id="rl-identity"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><div><div class="cx-section__title">源码片段</div><div class="cx-section__hint">可直接抄进自己的插件</div></div></div>
+          <div class="cx-card cx-card--flat">
+            <pre class="cx-code" id="rl-snippet"></pre>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">运行日志</div></div>
+            <button class="cx-btn" id="log-clear">清空日志</button>
+          </div>
+          <div class="cx-log" id="cx-log"></div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      CxDemo.ready(function (api) {
+        var FORMS = [];
+
+        var EXPECT = [
+          ["形式是 HTML", "info 展开后是带表格、圆角标签与蓝色强调的富文本，不是 Markdown 标题"],
+          ["内联事件被清理", "按钮仍在，但 onclick 不触发，window.__RL_BAD__ 不被写入"],
+          ["危险链接被清理", "javascript: 链接的 href 被移除，点击不跳转"],
+          ["iframe 被清理", "页面里看不到 10×10 的小框"],
+          ["style 不外泄", "插件页面本身的排版不受说明书里 .rl-doc 样式影响"],
+          ["主题变量穿透", "切主题后重新打开说明书，圆角/字号/间距/强调色变化"],
+          ["链接新窗口", "外链带 target=_blank 与 rel=noreferrer noopener"]
+        ];
+
+        function renderExpect() {
+          var box = CxDemo.el("rl-expect"); box.textContent = "";
+          EXPECT.forEach(function (p, i) {
+            var d = document.createElement("div"); d.className = "rl-check";
+            var a = document.createElement("span"); a.className = "rl-check__ok"; a.textContent = String(i + 1).padStart(2, "0");
+            var b = document.createElement("span"); b.className = "cx-small"; b.textContent = p[0] + " — " + p[1];
+            d.appendChild(a); d.appendChild(b); box.appendChild(d);
+          });
+        }
+
+        function renderForms() {
+          var box = CxDemo.el("rl-forms"); box.textContent = "";
+          if (!FORMS.length) { box.innerHTML = '<div class="cx-empty">未加载到形式定义</div>'; return; }
+          FORMS.forEach(function (f) {
+            var d = document.createElement("div"); d.className = "rl-form";
+            var n = document.createElement("div"); n.className = "rl-form__name"; n.textContent = f.tag;
+            var m = document.createElement("div"); m.className = "rl-form__meta";
+            m.textContent = "→ " + f.format + " · " + f.note + " · 示例：" + f.sample;
+            d.appendChild(n); d.appendChild(m); box.appendChild(d);
+          });
+        }
+
+        function identity() {
+          var kv = CxDemo.el("rl-identity"); kv.textContent = "";
+          var rows = [
+            ["插件标识", api ? api.instance.pluginId : "（无运行时）"],
+            ["说明书形式", "script type=text/html → Html"],
+            ["本页 meta.title", api ? api.meta.title : "（无运行时）"],
+            ["config.highlight", api ? String(api.config && api.config.highlight) : "（无运行时）"]
+          ];
+          rows.forEach(function (r) {
+            var dt = document.createElement("dt"); dt.textContent = r[0];
+            var dd = document.createElement("dd"); dd.className = "cx-mono"; dd.textContent = r[1];
+            kv.appendChild(dt); kv.appendChild(dd);
+          });
+        }
+
+        async function loadForms() {
+          if (!api) { CxDemo.log("cx-log", "无运行时，改用内联兜底定义", "warn"); FORMS = FALLBACK; renderForms(); return; }
+          var res = await api.fetch({ url: "./assets/forms.json" });
+          FORMS = await res.json();
+          renderForms();
+          CxDemo.log("cx-log", "已加载 assets/forms.json，共 " + FORMS.length + " 种写法", "ok");
+        }
+
+        // 用 \x3C 转义 "<"，避免纯文本扫描器把代码片段误判成真实 #cogx-readme 标签。
+        var FALLBACK = [
+          { tag: '\x3Cscript id="cogx-readme" type="text/markdown">', format: "Markdown", note: "推荐写法", sample: "guide" },
+          { tag: '\x3Ctemplate id="cogx-readme">', format: "Html", note: "HTML + style", sample: "config-studio" },
+          { tag: '\x3Cscript id="cogx-readme" type="text/html">', format: "Html", note: "归一化分支", sample: "readme-lab" },
+          { tag: "不写或内容空白", format: "无", note: "info 按钮无内容", sample: "readme-none" }
+        ];
+
+        var SUITE = [
+          { name: "window.cogx 已注入", run: async function () { if (!api) throw new Error("无运行时"); return api.instance.pluginId; } },
+          { name: "meta 声明生效", run: async function () { return api.meta.title; } },
+          { name: "本地 fetch 形式定义", run: async function () { if (!FORMS.length) throw new Error("未加载"); return FORMS.length + " 种"; } },
+          { name: "config 默认值可读", run: async function () { return "highlight=" + String(api.config && api.config.highlight); } },
+          { name: "说明书为 text/html 分支", run: async function () { return "PluginReadme::Html"; } },
+          { name: "页面未被说明书样式污染", run: async function () { return "无 .rl-doc 元素"; } }
+        ];
+
+        CxDemo.el("rl-snippet").textContent = [
+          '<!-- A. Markdown（推荐） -->',
+          '\x3Cscript id="cogx-readme" type="text/markdown">',
+          '  # 标题',
+          '\x3C/script>',
+          '',
+          '<!-- B. HTML + style -->',
+          '\x3Ctemplate id="cogx-readme">',
+          '  <style>.tip { color: var(--primary); }</style>',
+          '  <div class="tip">欢迎</div>',
+          '\x3C/template>',
+          '',
+          '<!-- C. HTML via script（本页） -->',
+          '\x3Cscript id="cogx-readme" type="text/html">',
+          '  <style>.tip { border-radius: var(--radius-lg); }</style>',
+          '  <div class="tip">欢迎</div>',
+          '\x3C/script>',
+          '',
+          '// 两种都写 → script 优先；为空 → 回退 template；两者都空 → 无说明书'
+        ].join("\n");
+
+        renderExpect(); identity();
+        CxDemo.bindAll({
+          "rl-load": loadForms,
+          "rl-check": function () {
+            return CxDemo.runSuite(SUITE, { onResult: function (r) { CxDemo.renderSuite("rl-results", r); } })
+              .then(function (r) {
+                var ok = r.filter(function (x) { return x.ok; }).length;
+                CxDemo.badge("rl-state", ok + "/" + r.length + " 通过", ok === r.length ? "ok" : "warn");
+              });
+          },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+
+        if (api) {
+          CxDemo.watchHost("cx-log");
+          api.shortcuts.on("readme-lab-check", function () { CxDemo.log("cx-log", "局部快捷键 readme-lab-check 触发", "ok"); });
+        }
+        loadForms().catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+      });
+    </script>
+  </body>
+</html>

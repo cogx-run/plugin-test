@@ -1,0 +1,19 @@
+{
+  "title": "极光 Aurora",
+  "version": "1.0.0",
+  "author": "CogX Samples",
+  "description": "深靛底 + 青紫极光的深色主题，覆盖全部页面样式分组",
+  "keywords": ["demo", "dark", "aurora", "indigo"],
+  "ui": ["*"],
+  "readme": "./readme.md",
+  "style": {
+    "common": ["./common.css", "./common-tokens.css"],
+    "control": ["./control.css"],
+    "workspace": ["./workspace.css"],
+    "dock": ["./dock.css"],
+    "presets": ["./presets.css"],
+    "dialog": ["./dialog.css"],
+    "plugin": ["./plugin.css"],
+    "navbar": "./navbar.css"
+  }
+}

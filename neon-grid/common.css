@@ -1,0 +1,58 @@
+/* common.css · 霓虹网格 Neon Grid：颜色 + 窗口令牌全套覆盖 */
+:root {
+  color-scheme: dark;
+
+  --background: #080b10;
+  --foreground: #e8fff4;
+  --card: #0d1419;
+  --card-foreground: #e8fff4;
+  --popover: #101a1d;
+  --popover-foreground: #e8fff4;
+
+  --primary: #b6ff3c;
+  --primary-foreground: #0a1005;
+  --secondary: #16241b;
+  --secondary-foreground: #d6f5b9;
+  --muted: #131d1b;
+  --muted-foreground: #8aa89a;
+  --accent: #1c3024;
+  --accent-foreground: #dcffb0;
+  --destructive: #ff4d8d;
+
+  --border: #274033;
+  --input: #274033;
+  --ring: #34f0d0;
+
+  --chart-1: #b6ff3c;
+  --chart-2: #34f0d0;
+  --chart-3: #ff4d8d;
+  --chart-4: #7c8bff;
+  --chart-5: #ffc247;
+
+  --sidebar: #070c0b;
+  --sidebar-foreground: #e8fff4;
+  --sidebar-primary: #b6ff3c;
+  --sidebar-primary-foreground: #0a1005;
+  --sidebar-accent: #1c3024;
+  --sidebar-accent-foreground: #dcffb0;
+  --sidebar-border: #274033;
+  --sidebar-ring: #34f0d0;
+
+  --cogx-window-background: var(--background);
+  --cogx-window-border: color-mix(in srgb, var(--ring) 40%, var(--border));
+  --cogx-window-gradient: linear-gradient(180deg, color-mix(in srgb, var(--primary) 10%, transparent), transparent 36%);
+  --cogx-titlebar-background: var(--background);
+  --cogx-titlebar-gradient: linear-gradient(180deg, color-mix(in srgb, var(--ring) 14%, transparent), transparent);
+  --cogx-surface-texture: repeating-linear-gradient(0deg, color-mix(in srgb, var(--ring) 8%, transparent) 0 1px, transparent 1px 24px);
+  --cogx-titlebar-foreground: var(--foreground);
+  --cogx-titlebar-border: var(--border);
+  --cogx-titlebar-height: 3rem;
+}
+
+/* 主题内相对资源会被宿主内联成 data URL，url() 不含绝对路径或协议 */
+[data-cogx-shell-main] {
+  background-image: url(./assets/glow.svg);
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: 420px auto;
+}

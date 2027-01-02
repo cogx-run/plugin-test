@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>缺省说明书 · cogx-readme</title>
+    <meta name="description" content="刻意不声明 cogx-readme，验证说明书可缺省且插件照常运行" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "缺省说明书 · readme-none",
+        "description": "不写 #cogx-readme 的边界用例：说明书可缺省，元数据与 API 照常生效",
+        "version": "1.0.0",
+        "keywords": ["demo", "readme", "default", "boundary"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "config": {
+          "note": { "type": "string", "title": "核对备注", "default": "" }
+        }
+      }
+    </script>
+    <!-- 刻意不写 #cogx-readme：规范允许说明书缺省，info 按钮应无内容。 -->
+    <script src="./assets/core.js"></script>
+    <style>
+      .rn-none { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: var(--radius-md); color: var(--cx-muted-fg); font-family: var(--font-mono); font-size: var(--font-size-sm); }
+      .rn-none__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cx-muted-fg); }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">18</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">缺省说明书</div>
+          <div class="cx-header__sub">#cogx-readme 缺省分支 · 元数据与 API 照常生效</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--info" id="rn-state">无说明书</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，cogx API 不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-card">
+            <div class="cx-card__title">这个插件故意没有说明书</div>
+            <p class="cx-card__desc">规范：说明书可缺省；<code>parse_index_readme</code> 找不到 <code>#cogx-readme</code>，或内容 trim 后为空，就返回 <code>None</code>。控制中心的 info 按钮不应展开出内容，插件本身照常运行、元数据照常合并。</p>
+            <div class="rn-none" style="margin-top: 12px"><span class="rn-none__dot"></span>#cogx-readme → None</div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">等价写法</div><div class="cx-section__hint">以下三种在宿主眼里等价，都会得到「无说明书」</div></div>
+          </div>
+          <div class="cx-card cx-card--flat"><pre class="cx-code" id="rn-snippet"></pre></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">缺省自检</div><div class="cx-section__hint">验证说明书缺省不影响其它能力</div></div>
+            <button class="cx-btn cx-btn--primary" id="rn-check">运行自检</button>
+          </div>
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title">预期观察结果</div>
+              <ul class="cx-stack" style="margin-top: 10px; padding-left: 18px; font-size: var(--font-size-sm)">
+                <li>插件详情页的 info 按钮无内容 / 不展开说明书面板</li>
+                <li>插件正常加载，<code>cogx.meta</code> 合并默认值</li>
+                <li><code>cogx.storage</code>、<code>config</code>、宿主事件仍可用</li>
+              </ul>
+              <div class="cx-divider"></div>
+              <div class="cx-actions">
+                <button class="cx-btn" id="rn-mark">记录「已核对 info 按钮」</button>
+                <button class="cx-btn" id="rn-read">读取记录</button>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">自检结果</div>
+              <div id="rn-results" style="margin-top: 10px"><div class="cx-empty">尚未运行</div></div>
+              <div class="cx-divider"></div>
+              <div class="cx-kv" id="rn-identity"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">运行日志</div></div>
+            <button class="cx-btn" id="log-clear">清空日志</button>
+          </div>
+          <div class="cx-log" id="cx-log"></div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      CxDemo.ready(function (api) {
+        // 宿主用纯文本扫描找 #cogx-readme，代码片段与注释里都不能出现该 id 的字面标签，
+        // 否则会被误判成真实说明书；这里用 \x3C 转义小于号，运行时 textContent 仍正常显示。
+        CxDemo.el("rn-snippet").textContent = [
+          '<!-- ① 完全不写（本插件） -->',
+          '<!-- 无 #cogx-readme -->',
+          '',
+          '<!-- ② 内容全空白的 script -->',
+          '\x3Cscript id="cogx-readme" type="text/markdown">   \x3C/script>',
+          '',
+          '<!-- ③ 内容全空白的 template -->',
+          '\x3Ctemplate id="cogx-readme">   \x3C/template>',
+          '',
+          '// 三者都使 parse_index_readme 返回 None',
+          '// 注意：script 空白 + template 非空时会回退到 template（见 readme-both）'
+        ].join("\n");
+
+        function identity() {
+          var kv = CxDemo.el("rn-identity"); kv.textContent = "";
+          [["插件标识", api ? api.instance.pluginId : "（无运行时）"],
+           ["说明书", "未声明 → None"],
+           ["本页 meta.title", api ? api.meta.title : "（无运行时）"],
+           ["meta.defaultMode", api ? String(api.meta.defaultMode) : "（无运行时）"],
+           ["config.note", api ? String(api.config && api.config.note) : "（无运行时）"]].forEach(function (r) {
+            var dt = document.createElement("dt"); dt.textContent = r[0];
+            var dd = document.createElement("dd"); dd.className = "cx-mono"; dd.textContent = r[1];
+            kv.appendChild(dt); kv.appendChild(dd);
+          });
+        }
+
+        var SUITE = [
+          { name: "window.cogx 已注入", run: async function () { if (!api) throw new Error("无运行时"); return api.instance.pluginId; } },
+          { name: "meta 缺省合并生效", run: async function () { return api.meta.title; } },
+          { name: "config 字段可读", run: async function () { return "note=" + String(api.config && api.config.note); } },
+          { name: "storage 可写", run: async function () { await api.storage.write({ path: "readme-none/probe.txt", content: "ok" }); return "probe.txt 已写"; } },
+          { name: "storage 可读", run: async function () { var r = await api.storage.read({ path: "readme-none/probe.txt" }); return "读回 " + String(r.content).slice(0, 40); } }
+        ];
+
+        identity();
+        CxDemo.bindAll({
+          "rn-check": function () {
+            return CxDemo.runSuite(SUITE, { onResult: function (r) { CxDemo.renderSuite("rn-results", r); } })
+              .then(function (r) {
+                var ok = r.filter(function (x) { return x.ok; }).length;
+                CxDemo.badge("rn-state", ok + "/" + r.length + " 通过", ok === r.length ? "ok" : "warn");
+              });
+          },
+          "rn-mark": function () {
+            if (!api) return;
+            return api.storage.write({ path: "readme-none/checked.json", content: JSON.stringify({ checked: true, at: Date.now() }) })
+              .then(function () { CxDemo.log("cx-log", "已记录核对状态到 storage", "ok"); });
+          },
+          "rn-read": function () {
+            if (!api) return;
+            return api.storage.read({ path: "readme-none/checked.json" })
+              .then(function (r) { CxDemo.log("cx-log", "核对记录：" + r.content, "info"); });
+          },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+        if (api) CxDemo.watchHost("cx-log");
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "sample": "cogx.fetch 本地读取示例",
+  "plugin": "api-lab",
+  "version": 1,
+  "apis": ["fetch", "storage", "timer", "emit", "notify"],
+  "hint": "本地读取免授权，返回 Response 风格对象：status / ok / headers / text() / json() / arrayBuffer()"
+}

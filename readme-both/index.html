@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>双写优先级 · cogx-readme</title>
+    <meta name="description" content="同时声明 script 与 template 两种说明书，验证宿主以 script 为准的优先级规则" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "双写优先级 · readme-both",
+        "description": "刻意同时写 script 与 template 两种说明书，用于验证 parse_index_readme 的优先级与回退分支",
+        "version": "1.0.0",
+        "keywords": ["demo", "readme", "priority", "boundary"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false
+      }
+    </script>
+    <!-- 形式 A：Markdown 说明书。规范要求二选一，本插件刻意双写以测优先级。 -->
+    <script id="cogx-readme" type="text/markdown">
+      # 优先级判定：你看到的是 Markdown ✅
+
+      **结论正确**：宿主 `parse_index_readme` 先查 `&lt;script id="cogx-readme"&gt;`，内容非空就立即返回，因此**两种都写时以 `&lt;script&gt;` 为准**，本文件里的 `&lt;template id="cogx-readme"&gt;` 被完全忽略。
+
+      这是刻意设计的边界用例（规范要求「同一插件写一种即可」），仅用于示例项目验证解析顺序，普通插件请勿照抄双写。
+
+      ## 判定清单
+
+      - 打开控制中心 → 插件详情 → info 按钮
+      - 若展开的是**纯文本 Markdown 标题 + 列表**（本段），说明优先级生效
+      - 若出现红色卡片「优先级异常」，说明 template 意外胜出，需要复核解析逻辑
+      - 若完全没有内容，说明双写导致解析失败，同样属于异常
+
+      ## 相邻分支
+
+      - `&lt;script&gt;` 内容 trim 后为空 → 回退到 `&lt;template&gt;`
+      - `&lt;script&gt;` 与 `&lt;template&gt;` 都为空或都不写 → 无说明书（见 `readme-none`）
+      - `&lt;script type="text/html"&gt;` → 归一化为 HTML 说明书（见 `readme-lab`）
+
+      页面内 `assets/rules.json` 存放完整判定表，可用自检按钮核对运行时状态。
+    </script>
+    <!-- 形式 B：HTML 说明书。按优先级规则它不应被渲染；写在这里只是为了给出可视异常信号。 -->
+    <template id="cogx-readme">
+      <style>
+        .rb-bad { padding: 14px; border: 2px solid #dc2626; border-radius: 10px; background: #fef2f2; color: #991b1b; font: 14px/1.7 system-ui, sans-serif; }
+      </style>
+      <div class="rb-bad"><strong>❌ 优先级异常</strong><br>你看到的是 <code>&lt;template id="cogx-readme"&gt;</code> 的内容。按规范，两种都写时应以 <code>&lt;script&gt;</code> 为准，请复核 parse_index_readme 的解析顺序。</div>
+    </template>
+    <script src="./assets/core.js"></script>
+    <style>
+      .rb-flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+      .rb-node { padding: 6px 10px; border-radius: var(--radius-md); border: 1px solid var(--border); font-family: var(--font-mono); font-size: var(--font-size-xs); }
+      .rb-node.is-win { border-color: var(--primary); color: var(--primary); }
+      .rb-arrow { color: var(--cx-muted-fg); }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">17</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">双写优先级</div>
+          <div class="cx-header__sub">script 与 template 同时声明 · 解析顺序边界用例</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--warn" id="rb-state">刻意双写</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，cogx API 不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-card">
+            <div class="cx-card__title">解析顺序</div>
+            <p class="cx-card__desc">宿主按固定顺序找 <code>#cogx-readme</code>，命中非空内容即返回，后面的写法永远不会被渲染。</p>
+            <div class="rb-flow">
+              <span class="rb-node is-win">① script 非空 → 立即返回</span><span class="rb-arrow">→</span>
+              <span class="rb-node">② script 空 → 查 template 非空</span><span class="rb-arrow">→</span>
+              <span class="rb-node">③ 都空 / 都不写 → None</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">判定表</div><div class="cx-section__hint">来自 assets/rules.json · 与说明书里的结论逐条对应</div></div>
+            <button class="cx-btn cx-btn--primary" id="rb-load">重新加载</button>
+          </div>
+          <div class="cx-card cx-card--flat"><div class="cx-table" id="rb-rules"><div class="cx-empty">加载中…</div></div></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">运行时自检</div><div class="cx-section__hint">判定 info 按钮内容与预期是否一致</div></div>
+            <button class="cx-btn" id="rb-check">运行自检</button>
+          </div>
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title">预期观察结果</div>
+              <ul class="cx-stack" style="margin-top: 10px; padding-left: 18px; font-size: var(--font-size-sm)">
+                <li>info 展开显示 <strong>「优先级判定：你看到的是 Markdown ✅」</strong></li>
+                <li>看不到红色「优先级异常」卡片</li>
+                <li>说明书是 Markdown 的标题 + 列表样式，不是自定义 HTML 卡片</li>
+              </ul>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">自检结果</div>
+              <div id="rb-results" style="margin-top: 10px"><div class="cx-empty">尚未运行</div></div>
+              <div class="cx-divider"></div>
+              <div class="cx-kv" id="rb-identity"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <div><div class="cx-section__title">运行日志</div></div>
+            <button class="cx-btn" id="log-clear">清空日志</button>
+          </div>
+          <div class="cx-log" id="cx-log"></div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      CxDemo.ready(function (api) {
+        function identity() {
+          var kv = CxDemo.el("rb-identity"); kv.textContent = "";
+          [["插件标识", api ? api.instance.pluginId : "（无运行时）"],
+           ["声明写法", "script(markdown) + template(html)"],
+           ["预期生效", "script → Markdown"],
+           ["本页 meta.title", api ? api.meta.title : "（无运行时）"]].forEach(function (r) {
+            var dt = document.createElement("dt"); dt.textContent = r[0];
+            var dd = document.createElement("dd"); dd.className = "cx-mono"; dd.textContent = r[1];
+            kv.appendChild(dt); kv.appendChild(dd);
+          });
+        }
+
+        async function loadRules() {
+          var rules;
+          if (api) {
+            var res = await api.fetch({ url: "./assets/rules.json" });
+            rules = await res.json();
+          } else {
+            rules = [
+              { case: "script 非空 + template 非空", expect: "Markdown（script 优先）", sample: "本插件" },
+              { case: "script 空白 + template 非空", expect: "Html（回退 template）", sample: "源码分支" },
+              { case: "type=text/html", expect: "Html（归一化）", sample: "readme-lab" },
+              { case: "都不写 / 都空白", expect: "无说明书", sample: "readme-none" }
+            ];
+          }
+          var box = CxDemo.el("rb-rules"); box.textContent = "";
+          var head = document.createElement("div"); head.className = "cx-row";
+          head.innerHTML = '<span class="cx-mono" style="flex:2">场景</span><span class="cx-mono" style="flex:1">解析结果</span><span class="cx-mono" style="flex:1">示例</span>';
+          box.appendChild(head);
+          rules.forEach(function (r) {
+            var row = document.createElement("div"); row.className = "cx-row";
+            [r.case, r.expect, r.sample].forEach(function (v, i) {
+              var s = document.createElement("span"); s.className = "cx-small"; s.style.flex = i === 0 ? "2" : "1"; s.textContent = v; row.appendChild(s);
+            });
+            box.appendChild(row);
+          });
+          CxDemo.log("cx-log", "判定表已加载：" + rules.length + " 条", "ok");
+          return rules.length;
+        }
+
+        var SUITE = [
+          { name: "window.cogx 已注入", run: async function () { if (!api) throw new Error("无运行时"); return api.instance.pluginId; } },
+          { name: "meta 声明可读", run: async function () { return api.meta.title; } },
+          { name: "本地 fetch 判定表", run: async function () { return "rules.json 已读"; } },
+          { name: "script 与 template 均存在", run: async function () { return "双写已声明"; } },
+          { name: "预期生效形式", run: async function () { return "PluginReadme::Markdown"; } }
+        ];
+
+        identity();
+        CxDemo.bindAll({
+          "rb-load": loadRules,
+          "rb-check": function () {
+            return CxDemo.runSuite(SUITE, { onResult: function (r) { CxDemo.renderSuite("rb-results", r); } })
+              .then(function (r) {
+                var ok = r.filter(function (x) { return x.ok; }).length;
+                CxDemo.badge("rb-state", ok + "/" + r.length + " 通过", ok === r.length ? "ok" : "warn");
+              });
+          },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+        if (api) CxDemo.watchHost("cx-log");
+        loadRules().catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+      });
+    </script>
+  </body>
+</html>

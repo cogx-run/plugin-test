@@ -1,0 +1,19 @@
+{
+  "title": "霓虹网格 · Neon Grid",
+  "version": "1.0.0",
+  "author": "CogX Samples",
+  "description": "变量压力测试主题：零圆角、放大字号行高、双倍间距、重字重、加高标题栏与网格纹理，用来验证主题不只改颜色",
+  "keywords": ["demo", "dark", "tokens", "radius", "spacing", "stress-test"],
+  "ui": ["*"],
+  "readme": "./readme.md",
+  "style": {
+    "common": ["./common.css", "./common-tokens.css"],
+    "control": ["./control.css"],
+    "workspace": ["./workspace.css"],
+    "dock": ["./dock.css"],
+    "presets": ["./presets.css"],
+    "dialog": ["./dialog.css"],
+    "plugin": ["./plugin.css"],
+    "navbar": "./navbar.css"
+  }
+}

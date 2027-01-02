@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>通信对端 · 跨插件唤醒</title>
+    <meta name="description" content="被 cogx.plugin.run 唤醒后广播上线、按 sender 定向回复，验证跨插件通信" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "通信对端 · comm-link",
+        "description": "被唤醒后广播 comm-peer-ready，订阅 comm-ping 与 comm-broadcast，并按 sender 定向回复 comm-pong",
+        "version": "1.0.0",
+        "keywords": ["demo", "events", "plugin-run", "peer"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "comm-announce", "title": "通信对端：广播上线", "scope": "global", "default": "Ctrl+Alt+Y" }
+        ]
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 通信对端
+
+      与 `event-bus` 配成一对，测试跨插件唤醒与通信。
+
+      - 在事件总线点「唤醒通信对端」，或任意插件调用 `cogx.plugin.run({ target: "comm-link" })` 启动本页
+      - 启动即广播 `comm-peer-ready`，页面展示完整插件标识 `cogx.instance.pluginId`
+      - 订阅定向事件 `comm-ping` 与广播事件 `comm-broadcast`，收到后按 `sender` 定向回复 `comm-pong`
+      - `emit` 的 `targets` 可写同源插件名或完整插件标识；`sender` 固定为宿主填写，插件不能伪造
+      - 全局事件 `comm-announce` 可在控制中心绑定后手动广播上线通知
+    </script>
+    <script src="./assets/core.js"></script>
+    <style>
+      .cl-ring { width: 10px; height: 10px; border-radius: 50%; background: var(--cx-ok); box-shadow: 0 0 0 5px color-mix(in srgb, var(--cx-ok) 15%, transparent); }
+      .cl-ring.is-idle { background: var(--cx-muted-fg); box-shadow: none; }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">06</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">通信对端</div>
+          <div class="cx-header__sub">plugin.run 唤醒 · sender 定向回复 · 上线广播</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--ok" id="cl-state">在线</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，通信 API 不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title"><span class="cl-ring" id="cl-ring"></span> 实例状态</div>
+              <dl class="cx-kv" id="cl-identity" style="margin-top: 10px"></dl>
+              <div class="cx-divider"></div>
+              <div class="cx-row">
+                <div><div class="cx-stat" id="cl-count">0</div><span class="cx-stat__label">收到消息数</span></div>
+                <div style="text-align: right"><div class="cx-mono" id="cl-sender">—</div><span class="cx-stat__label">最近发送方</span></div>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">主动操作</div>
+              <p class="cx-card__desc">上线广播、手动回复、唤醒发起端，以及结束自身实例。</p>
+              <div class="cx-actions">
+                <button class="cx-btn cx-btn--primary" id="cl-ready">广播上线</button>
+                <button class="cx-btn" id="cl-reply">回复事件总线</button>
+                <button class="cx-btn" id="cl-wake">唤醒事件总线</button>
+                <button class="cx-btn cx-btn--danger" id="cl-exit">结束自身</button>
+              </div>
+              <div class="cx-card__foot">结束自身后再次调用任何 API 都会抛 <span class="cx-mono">NOT_FOUND</span>。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">事件流</span><span class="cx-section__hint">收到 → 定向回复</span><button class="cx-btn" id="cl-clear" style="margin-left: auto">清空</button></div>
+          <div class="cx-card cx-card--flat" id="cl-stream" style="max-height: 230px; overflow: auto"><div class="cx-empty">等待 comm-ping / comm-broadcast…</div></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-card cx-card--flat">
+            <div class="cx-card__title">链路说明</div>
+            <pre class="cx-code" style="margin-top: 8px">event-bus                    comm-link
+  plugin.run({ target })     ───▶   启动并广播 comm-peer-ready
+  emit({ event:"comm-ping",  ───▶   收到 comm-ping
+         targets:[peer] })           emit({ event:"comm-pong", targets:[sender] })
+  ◀───────────────────────────────  收到 comm-pong 并展示</pre>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">事件日志</span>
+            <span class="cx-section__hint">宿主推送与调用记录</span>
+            <button class="cx-btn" id="log-clear" style="margin-left: auto">清空</button>
+          </div>
+          <pre class="cx-log" id="cx-log"></pre>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        var count = 0, subId = null;
+        var stream = CxDemo.el("cl-stream");
+
+        function identity() {
+          if (!api) return;
+          var i = api.instance;
+          var rows = [["插件标识", i.pluginId], ["插件名", i.pluginName], ["来源", i.source], ["工作区", i.workspaceId], ["形态", i.mode]];
+          var dl = CxDemo.el("cl-identity"); dl.textContent = "";
+          rows.forEach(function (r) {
+            var dt = document.createElement("dt"); dt.textContent = r[0];
+            var dd = document.createElement("dd"); dd.textContent = String(r[1]); dl.append(dt, dd);
+          });
+        }
+        function row(kind, text) {
+          if (stream.querySelector(".cx-empty")) stream.textContent = "";
+          var div = document.createElement("div"); div.className = "bus-msg";
+          var badge = document.createElement("span");
+          badge.className = "cx-badge " + (kind === "reply" ? "cx-badge--ok" : "cx-badge--info");
+          badge.textContent = kind === "reply" ? "回" : "收";
+          var body = document.createElement("div"); body.className = "cx-mono"; body.style.flex = "1"; body.textContent = text;
+          div.append(badge, body); stream.insertBefore(div, stream.firstChild);
+          while (stream.children.length > 30) stream.removeChild(stream.lastChild);
+        }
+        async function announce() {
+          if (!api) return;
+          await api.emit({ event: "comm-peer-ready", data: { plugin: api.instance.pluginId, at: Date.now() } });
+          CxDemo.log("cx-log", "已广播 comm-peer-ready", "ok");
+          row("reply", "广播 comm-peer-ready");
+        }
+        async function reply(sender, event, data) {
+          if (!sender || !api) return;
+          await api.emit({ event: "comm-pong", data: { echo: event, payload: data instanceof ArrayBuffer ? "ArrayBuffer" : data, at: Date.now() }, targets: [sender] });
+          row("reply", "comm-pong → " + sender);
+          CxDemo.log("cx-log", "已向 " + sender + " 回复 comm-pong", "ok");
+        }
+        function onMessage(p) {
+          count += 1;
+          CxDemo.el("cl-count").textContent = String(count);
+          CxDemo.el("cl-sender").textContent = p.sender;
+          var data = p.data instanceof ArrayBuffer ? "ArrayBuffer(" + p.data.byteLength + ")" : JSON.stringify(p.data === undefined ? null : p.data);
+          row("recv", p.event + " ← " + p.sender + " · " + data);
+          CxDemo.log("cx-log", "收到 " + p.event + " ← " + p.sender, "ok");
+          if (p.event === "comm-ping") reply(p.sender, p.event, p.data).catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+        }
+
+        identity();
+        CxDemo.bindAll({
+          "cl-ready": announce,
+          "cl-reply": function () { return reply("event-bus", "manual", { manual: true }); },
+          "cl-wake": function () { return api.plugin.run({ target: "event-bus" }).then(function () { CxDemo.log("cx-log", "已唤醒 event-bus", "ok"); }); },
+          "cl-exit": function () { return api.plugin.exit(); },
+          "cl-clear": function () { stream.innerHTML = '<div class="cx-empty">等待 comm-ping / comm-broadcast…</div>'; },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+
+        if (api) {
+          api.on({ event: ["comm-ping", "comm-broadcast"], handler: onMessage })
+            .then(function (sub) { subId = sub.id; CxDemo.log("cx-log", "已订阅 comm-ping / comm-broadcast，id=" + sub.id, "ok"); })
+            .catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+          var off = api.shortcuts.on("comm-announce", function () { CxDemo.log("cx-log", "全局事件 comm-announce 触发", "info"); announce().catch(function () {}); });
+          window.addEventListener("beforeunload", function () {
+            off();
+            if (subId !== null && api) api.off({ id: subId }).catch(function () {});
+          });
+          announce().catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+          CxDemo.watchHost("cx-log", function (p) {
+            if (p.event === "visibility-change") CxDemo.el("cl-ring").classList.toggle("is-idle", !(p.data && p.data.visible));
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

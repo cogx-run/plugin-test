@@ -1,0 +1,6 @@
+{
+  "normal": { "zoom": 1, "leading": 1.7, "name": "标准" },
+  "large": { "zoom": 1.25, "leading": 1.9, "name": "大字" },
+  "compact": { "zoom": 0.9, "leading": 1.45, "name": "紧凑" },
+  "note": "由 cogx.fetch('./assets/presets.json') 本地读取；Weblet 以 index.html 虚拟根为基准"
+}

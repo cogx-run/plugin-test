@@ -1,0 +1,19 @@
+{
+  "title": "纸感 Paper",
+  "version": "1.0.0",
+  "author": "CogX Samples",
+  "description": "暖白纸面 + 朱砂强调的浅色主题，大圆角与柔和边框",
+  "keywords": ["demo", "light", "paper", "warm"],
+  "ui": ["*"],
+  "readme": "./readme.md",
+  "style": {
+    "common": ["./common.css", "./common-tokens.css"],
+    "control": ["./control.css"],
+    "workspace": ["./workspace.css"],
+    "dock": ["./dock.css"],
+    "presets": ["./presets.css"],
+    "dialog": ["./dialog.css"],
+    "plugin": ["./plugin.css"],
+    "navbar": "./navbar.css"
+  }
+}

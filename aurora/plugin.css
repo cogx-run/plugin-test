@@ -1,0 +1,8 @@
+/* plugin.css · 只作用于一般插件页面：由公开变量派生，不写死颜色 */
+:root {
+  --accent: color-mix(in srgb, var(--ring) 14%, var(--card));
+  --accent-foreground: var(--foreground);
+}
+.cogx-highlight { border-radius: var(--radius-sm); }
+.cogx-hover { --cogx-hover-scale: 1.02; --cogx-hover-shadow: 0 4px 12px color-mix(in srgb, var(--ring) 22%, transparent); }
+.cogx-scroll-area::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ring) 35%, transparent); }

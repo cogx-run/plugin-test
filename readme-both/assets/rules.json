@@ -1,0 +1,8 @@
+[
+  { "case": "script 非空 + template 非空", "expect": "Markdown（script 优先）", "sample": "readme-both（本插件）" },
+  { "case": "script 空白 + template 非空", "expect": "Html（回退 template）", "sample": "parse_index_readme 源码分支" },
+  { "case": "script type=text/html", "expect": "Html（归一化）", "sample": "readme-lab" },
+  { "case": "script 无 type / type 其它值", "expect": "Markdown（默认）", "sample": "guide 等" },
+  { "case": "template 单独声明", "expect": "Html", "sample": "config-studio / api-lab / theme-lab" },
+  { "case": "都不写 / 内容空白", "expect": "无说明书（None）", "sample": "readme-none" }
+]

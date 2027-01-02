@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weblet 能力看板 · 角标与覆盖层注入</title>
+    <meta name="description" content="Weblet 角标 + 全屏覆盖层注入：跨插件通信、plugin.run/exit、window NOT_SUPPORTED、requestAuth 与自检清单" />
+    <link rel="icon" href="./icon.png" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "Weblet 能力看板 · Overlay",
+        "description": "把 GitHub Trending 包成网页小窗，注入左上角标与全屏覆盖层；演示 emit/on 跨插件、plugin.run/exit、NOT_SUPPORTED 与 requestAuth",
+        "version": "1.0.0",
+        "keywords": ["demo", "weblet", "overlay", "badge", "plugin-run", "events"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "solo",
+        "navbar": true,
+        "solo": {
+          "width": 1240,
+          "height": 840,
+          "titlebar": true,
+          "resizable": true
+        },
+        "weblet": {
+          "url": "https://github.com/trending",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "openExternal": ["*.github.com", "*.example.com"]
+        },
+        "shortcuts": [
+          { "id": "weblet-board-overlay", "title": "Weblet 能力看板：展开覆盖层", "scope": "global", "default": "Ctrl+Alt+O" }
+        ],
+        "config": {
+          "peer": { "type": "string", "title": "唤醒的对端插件", "default": "event-bus" },
+          "dim": { "type": "boolean", "title": "覆盖层使用遮罩", "default": true }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # Weblet 能力看板
+
+      **注入形态：左上角标 + 全屏覆盖层**，是与「工具条 / 抽屉 / 胶囊 / 探针」并列的重型注入形态，适合做教程、自检清单与能力对照表。
+
+      - **覆盖层**：`position: fixed` 铺满视口，半透明遮罩用 `color-mix()` 与 `--cogx-*` 变量；`config.dim` 可关掉遮罩
+      - **自检清单**：`cogx.fetch("./assets/checks.json")` 以 `index.html` 虚拟根为基准读取分组定义，逐项渲染成卡片并统计
+      - **跨插件通信**：`cogx.emit` 广播 `weblet-board-hello`、`cogx.on` 订阅并接收 `{ event, sender, data }`；`cogx.plugin.run` 唤醒 `event-bus`
+      - **生命周期**：`cogx.plugin.exit` 结束自身（二次确认）；之后 API 抛 `NOT_FOUND`
+      - **能力边界**：`cogx.window.*` 在 Weblet 中抛 `NOT_SUPPORTED`；`cogx.requestAuth` 打开授权弹窗；`openExternal` 只写子域通配，站内导航留在窗口内
+      - **主题**：覆盖层卡片用 `--cogx-card`、`--cogx-border`、`--cogx-radius-2xl`、`--cogx-font-*`、`--cogx-spacing-*` 等前缀变量，随主题切换热更新
+      - 导航栏默认开启，点击地址栏可复制当前 Weblet 地址；站点数据按「工作区 + 插件」隔离
+    </script>
+    <style>
+      .wxb-badge {
+        position: fixed; left: 14px; top: 14px; z-index: 2147483000;
+        display: flex; align-items: center; gap: 7px; padding: 6px 11px 6px 6px;
+        border: 1px solid var(--cogx-border, #dfe2e7);
+        border-radius: var(--cogx-radius-4xl, 26px);
+        background: var(--cogx-card, #fff); color: var(--cogx-card-foreground, #16181c);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, .2); cursor: pointer;
+        font: var(--cogx-font-weight-medium, 500) var(--cogx-font-size-xs, 12px)/1 var(--cogx-font-sans, system-ui, sans-serif);
+      }
+      .wxb-badge__mark {
+        width: 24px; height: 24px; display: grid; place-items: center; border-radius: 999px;
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff);
+        font: var(--cogx-font-weight-semibold, 600) 9px/1 var(--cogx-font-mono, monospace);
+      }
+      .wxb-overlay {
+        position: fixed; inset: 0; z-index: 2147483001;
+        display: grid; place-items: center; padding: 24px;
+        background: color-mix(in srgb, var(--cogx-background, #0f1115) 72%, transparent);
+        font: var(--cogx-font-weight-normal, 400) var(--cogx-font-size-sm, 14px)/1.55 var(--cogx-font-sans, system-ui, sans-serif);
+        color: var(--cogx-card-foreground, #16181c);
+      }
+      .wxb-overlay[hidden] { display: none; }
+      .wxb-overlay.is-clear { background: transparent; }
+      .wxb-sheet {
+        width: min(720px, 100%); max-height: min(78vh, 680px); display: flex; flex-direction: column;
+        border: 1px solid var(--cogx-border, #dfe2e7);
+        border-radius: var(--cogx-radius-2xl, 18px);
+        background: var(--cogx-card, #fff); overflow: hidden;
+        box-shadow: 0 30px 80px rgba(0, 0, 0, .35);
+      }
+      .wxb-sheet__head {
+        display: flex; align-items: center; gap: 10px; padding: 14px 18px;
+        border-bottom: 1px solid var(--cogx-border, #dfe2e7);
+        background: linear-gradient(180deg, color-mix(in srgb, var(--cogx-primary, #2a2f38) 10%, transparent), transparent);
+      }
+      .wxb-sheet__mark {
+        width: 32px; height: 32px; flex: none; display: grid; place-items: center;
+        border-radius: var(--cogx-radius-md, 9px);
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff);
+        font: var(--cogx-font-weight-semibold, 600) 11px/1 var(--cogx-font-mono, monospace);
+      }
+      .wxb-sheet__title { flex: 1; }
+      .wxb-sheet__title b { display: block; font-size: var(--cogx-font-size-lg, 18px); font-weight: var(--cogx-font-weight-semibold, 600); }
+      .wxb-sheet__title span { color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px); }
+      .wxb-sheet__close { border: 0; background: transparent; color: inherit; font-size: 18px; cursor: pointer; opacity: .6; }
+      .wxb-sheet__body { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px; }
+      .wxb-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+      .wxb-group {
+        border: 1px solid var(--cogx-border, #dfe2e7);
+        border-radius: var(--cogx-radius-lg, 12px);
+        padding: 10px 12px; background: var(--cogx-background, #fff);
+      }
+      .wxb-group h4 { margin: 0 0 8px; font-size: var(--cogx-font-size-xs, 12px); font-weight: var(--cogx-font-weight-semibold, 600); }
+      .wxb-group div { display: flex; gap: 6px; align-items: baseline; padding: 3px 0; color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px); }
+      .wxb-group div::before { content: "•"; color: var(--cogx-primary, #2a2f38); }
+      .wxb-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+      .wxb-actions button {
+        border: 1px solid var(--cogx-border, #dfe2e7); border-radius: var(--cogx-radius-sm, 7px);
+        background: var(--cogx-background, #fff); color: inherit; padding: 6px 10px;
+        font: inherit; font-size: var(--cogx-font-size-xs, 12px); cursor: pointer;
+      }
+      .wxb-actions button:hover { background: var(--cogx-accent, #eef0f3); }
+      .wxb-actions button.wxb-primary { background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff); border-color: transparent; }
+      .wxb-actions button.wxb-danger { color: var(--cogx-destructive, #ba2b2e); border-color: color-mix(in srgb, var(--cogx-destructive, #ba2b2e) 45%, transparent); }
+      .wxb-out {
+        margin: 14px 0 0; padding: 10px; height: 92px; overflow: auto;
+        border-radius: var(--cogx-radius-md, 9px); background: var(--cogx-muted, #f2f3f5);
+        font: 10.5px/1.6 var(--cogx-font-mono, monospace); white-space: pre-wrap; word-break: break-all;
+      }
+      .wxb-sheet__foot {
+        flex: none; padding: 9px 18px; border-top: 1px solid var(--cogx-border, #dfe2e7);
+        color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px);
+      }
+    </style>
+  </head>
+  <body>
+    <button class="wxb-badge" id="wxb-badge"><span class="wxb-badge__mark">15</span>Weblet 能力看板</button>
+    <div class="wxb-overlay" id="wxb-overlay" hidden>
+      <section class="wxb-sheet" id="wxb-sheet">
+        <div class="wxb-sheet__head">
+          <span class="wxb-sheet__mark">15</span>
+          <div class="wxb-sheet__title">
+            <b>Weblet 能力看板</b>
+            <span>角标 + 全屏覆盖层注入 · 自检清单来自本地 checks.json</span>
+          </div>
+          <button class="wxb-sheet__close" id="wxb-close" title="关闭">×</button>
+        </div>
+        <div class="wxb-sheet__body">
+          <div class="wxb-groups" id="wxb-groups"><div class="wxb-group">正在读取自检清单…</div></div>
+          <div class="wxb-actions">
+            <button class="wxb-primary" data-act="checks">读取 checks.json</button>
+            <button data-act="emit">emit 广播</button>
+            <button data-act="subscribe">on 订阅</button>
+            <button data-act="run">唤醒对端</button>
+            <button data-act="window">window（应拒绝）</button>
+            <button data-act="auth">requestAuth</button>
+            <button data-act="notify">notify</button>
+            <button class="wxb-danger" data-act="exit">plugin.exit</button>
+          </div>
+          <pre class="wxb-out" id="wxb-out">等待操作…</pre>
+        </div>
+        <div class="wxb-sheet__foot">--cogx-* 变量 · 导航栏默认开启 · openExternal 只匹配子域 · 站点数据按工作区 + 插件隔离</div>
+      </section>
+    </div>
+    <script>
+      (function () {
+        "use strict";
+        var api = window.cogx || null;
+        var overlay = document.getElementById("wxb-overlay"), out = document.getElementById("wxb-out"), lines = [];
+        function log(t) {
+          lines.unshift("[" + new Date().toLocaleTimeString() + "] " + t);
+          lines.length = Math.min(lines.length, 15); out.textContent = lines.join("\n");
+        }
+        function err(e) { return e && e.code ? e.code + " · " + (e.message || "") : String(e); }
+        function cfg() { return (api && api.config) || {}; }
+        function toggle(open) { overlay.hidden = !open; overlay.classList.toggle("is-clear", cfg().dim === false); }
+        document.getElementById("wxb-badge").addEventListener("click", function () { toggle(true); });
+        document.getElementById("wxb-close").addEventListener("click", function () { toggle(false); });
+        overlay.addEventListener("click", function (e) { if (e.target === overlay) toggle(false); });
+
+        function renderChecks(data) {
+          var box = document.getElementById("wxb-groups"); box.textContent = "";
+          var total = 0;
+          Object.keys(data.groups).forEach(function (g) {
+            var card = document.createElement("div"); card.className = "wxb-group";
+            var h = document.createElement("h4"); h.textContent = g + " · " + data.groups[g].length; card.appendChild(h);
+            data.groups[g].forEach(function (item) {
+              var d = document.createElement("div"); d.textContent = item; card.appendChild(d); total += 1;
+            });
+            box.appendChild(card);
+          });
+          log("自检清单 " + Object.keys(data.groups).length + " 组 / " + total + " 项 · " + (data.note || ""));
+        }
+        function loadChecks() {
+          if (!api) { log("预览模式：无 window.cogx，展示内置清单"); return; }
+          api.fetch({ url: "./assets/checks.json" }).then(async function (r) {
+            log("checks.json status=" + r.status + " · content-type=" + (r.headers && r.headers["content-type"] || "—"));
+            renderChecks(await r.json());
+          }).catch(function (e) { log("读取失败：" + err(e)); });
+        }
+
+        document.getElementById("wxb-sheet").addEventListener("click", function (ev) {
+          var btn = ev.target.closest("[data-act]"); if (!btn) return;
+          var act = btn.getAttribute("data-act");
+          Promise.resolve().then(function () {
+            if (act === "checks") { loadChecks(); return; }
+            if (!api) { log("预览模式：无 window.cogx"); return; }
+            if (act === "emit") return api.emit({ event: "weblet-board-hello", data: { from: api.instance.pluginId, at: Date.now(), url: location.href } })
+              .then(function () { log("emit weblet-board-hello 已广播（可在 event-bus 观察）"); });
+            if (act === "subscribe") return api.on({ event: "weblet-board-hello", handler: function (p) {
+              log("收到 " + p.event + " from " + p.sender + " · " + JSON.stringify(p.data).slice(0, 120));
+            } }).then(function (sub) { log("on 订阅成功 id=" + sub.id); });
+            if (act === "run") return api.plugin.run({ target: cfg().peer || "event-bus" })
+              .then(function () { log("plugin.run → " + (cfg().peer || "event-bus")); });
+            if (act === "window") return api.window.toggleMaximize().then(function () { log("意外成功"); })
+              .catch(function (e) { log("按预期拒绝：" + err(e)); });
+            if (act === "auth") return api.requestAuth().then(function () { log("requestAuth 已受理（弹窗可取消）"); });
+            if (act === "notify") return api.notify({ title: "Weblet 能力看板", body: "覆盖层注入脚本发出的通知", data: { from: "weblet-board" } })
+              .then(function () { log("notify 已发送"); });
+            if (act === "exit") return api.confirm({ title: "结束自身", message: "调用 cogx.plugin.exit() 后本 Weblet 会停止运行，确定？", confirmText: "结束", cancelText: "取消" })
+              .then(function (r) { log("confirm → " + r.confirmed); if (r.confirmed) return api.plugin.exit(); });
+          }).catch(function (e) { log("失败：" + err(e)); });
+        });
+
+        log("覆盖层注入完成 · " + (api ? api.instance.pluginId : "浏览器预览"));
+        loadChecks();
+        if (api) {
+          api.on({ event: "visibility-change", handler: function (p) { log("visibility-change visible=" + (p.data && p.data.visible)); } }).catch(function () {});
+          api.on({ event: "config-change", handler: function (p) {
+            log("config-change：" + (p.data && p.data.changes || []).join(","));
+            overlay.classList.toggle("is-clear", cfg().dim === false);
+          } }).catch(function () {});
+          api.shortcuts.on("weblet-board-overlay", function () { toggle(overlay.hidden); log("全局事件开合覆盖层"); });
+        }
+      })();
+    </script>
+  </body>
+</html>

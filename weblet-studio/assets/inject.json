@@ -1,0 +1,5 @@
+{
+  "note": "由 Weblet 远程页面里的注入脚本通过 cogx.fetch('./assets/inject.json') 读取",
+  "root": "以 index.html 虚拟根为基准",
+  "features": ["样式注入 head", "脚本按序执行", "本地资源内联为 data URL", "--cogx- 前缀变量"]
+}

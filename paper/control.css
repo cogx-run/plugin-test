@@ -1,0 +1,17 @@
+/* control.css · 控制中心：纸面与柔和边框 */
+[data-cogx-control-window] [data-cogx-titlebar] {
+  background: var(--cogx-titlebar-background);
+  border-bottom: 1px solid var(--cogx-titlebar-border);
+  height: var(--cogx-titlebar-height);
+}
+[data-cogx-control-window] [data-cogx-shell-sidebar] {
+  background: var(--sidebar);
+  border-right: 1px solid var(--sidebar-border);
+}
+[data-cogx-control-main] { background: var(--background); }
+[data-cogx-control-window] [data-cogx-tab][data-cogx-active="true"] {
+  border-radius: var(--radius-md);
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+[data-cogx-control-page] { color: var(--foreground); }

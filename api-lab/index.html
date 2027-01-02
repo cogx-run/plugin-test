@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>window.cogx · API 实验台</title>
+    <meta name="description" content="window.cogx 全量 API 自检与分组手动测试台" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "API 实验台 · window.cogx",
+        "description": "一次性自检 storage / workspace / fetch / timer / events / shortcuts / window / 错误码，并分组手动验证",
+        "version": "1.0.0",
+        "keywords": ["demo", "api", "test", "storage", "fetch", "timer"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "lab-run-suite", "title": "实验台：运行全部自检", "scope": "plugin", "default": "Ctrl+Alt+L" },
+          { "id": "lab-global-suite", "title": "实验台：全局运行自检", "scope": "global", "default": "Ctrl+Alt+J" }
+        ],
+        "config": {
+          "suiteTimeout": { "type": "integer", "title": "出网超时（毫秒）", "default": 8000, "minimum": 1000, "maximum": 30000 },
+          "peer": { "type": "string", "title": "定向事件目标插件", "default": "event-bus" }
+        },
+        "permissions": {
+          "network": [
+            { "host": "api.github.com", "reason": "自检出网 GET /zen 与 POST 回显" },
+            { "host": "httpbin.org", "reason": "测试自定义请求头与请求体" }
+          ],
+          "workspace": [
+            { "access": "read", "reason": "自检读取工作区 notes 目录" },
+            { "access": "write", "reason": "自检写入工作区 notes 目录" }
+          ],
+          "csp": { "static": { "reason": "演示外部静态资源申请（本页不实际加载）" } }
+        }
+      }
+    </script>
+    <!-- 形式 B：HTML + style 说明书，同时作为 DOMPurify 清理规则的可视判据 -->
+    <template id="cogx-readme">
+      <style>
+        .al-doc { font: 13px/1.75 var(--font-sans, system-ui), sans-serif; color: var(--foreground, #222); }
+        .al-doc h3 { margin: 0 0 10px; font-size: var(--font-size-lg, 16px); }
+        .al-doc table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; }
+        .al-doc th, .al-doc td { border: 1px solid var(--border, #ddd); padding: 6px 9px; text-align: left; font-size: var(--font-size-xs, 12px); vertical-align: top; }
+        .al-doc th { background: var(--muted, #f4f4f5); }
+        .al-doc code { font-family: var(--font-mono, monospace); background: var(--muted, #eee); border-radius: var(--radius-sm, 4px); padding: 1px 4px; }
+        .al-doc .al-box { padding: var(--spacing-md, 12px); border-radius: var(--radius-lg, 12px); border: 1px solid var(--border, #ddd); margin: 10px 0; }
+        .al-doc .al-tag { display: inline-block; padding: 2px 8px; border-radius: var(--radius-md, 8px); background: var(--primary, #4f46e5); color: var(--primary-foreground, #fff); font-size: var(--font-size-xs, 12px); margin-right: 6px; }
+      </style>
+      <div class="al-doc">
+        <h3>API 实验台 <span class="al-tag">template 形式</span><span class="al-tag">清理判据</span></h3>
+        <p><code>window.cogx</code> 的全量测试台，点「运行全部自检」会串行跑 20+ 项断言，结果逐条显示 PASS / FAIL 与错误码。本页说明书刻意用 <code>&lt;template id="cogx-readme"&gt;</code> 写成 HTML，用来验证规范里的清理与 Shadow DOM 隔离。</p>
+
+        <div class="al-box">
+          <strong>清理规则验证</strong>
+          <p>下面几行里藏了一个 <code>&lt;script&gt;</code>、一个 <code>onclick</code> 按钮、一个 <code>javascript:</code> 链接和一个 <code>&lt;iframe&gt;</code>。渲染前会经过 DOMPurify（html profile + 允许 <code>style</code>），因此脚本元素、内联事件、危险 href 与 iframe 都应消失，但周围的文字仍在；<code>&lt;style&gt;</code> 会被保留并只作用于本说明书区域。</p>
+          <script>window.__AL_BAD__ = true;</script>
+          <p><button onclick="window.__AL_BAD__ = true">点击我不应产生副作用</button> · <a href="javascript:window.__AL_BAD__=true">这个链接不应跳转</a></p>
+          <iframe src="about:blank" width="10" height="10" title="应被清理"></iframe>
+        </div>
+
+        <table>
+          <tr><th>模块</th><th>覆盖内容</th></tr>
+          <tr><td>自检</td><td>instance / meta / config、storage 文本与二进制往返、list / usage / delete、本地 fetch 的 JSON 与 ArrayBuffer、404 响应、非法协议、timer 全家桶、on / emit / off、shortcuts.on、Dock 下 window 的 <code>NOT_SUPPORTED</code>、授权前置、保留事件不可 emit</td></tr>
+          <tr><td>storage</td><td>读写、列表、用量、二进制、删除、<code>NOT_FOUND</code></td></tr>
+          <tr><td>workspace</td><td>需 read / write 授权，删除进回收站；未授权时引导 <code>requestAuth()</code></td></tr>
+          <tr><td>fetch</td><td>本地 <code>./assets/data.json</code> 与出网 GET / POST、自定义请求头、请求体、timeout</td></tr>
+          <tr><td>timer</td><td>宿主计时，回调带 <code>now</code> / <code>elapsed</code> / <code>missed</code></td></tr>
+          <tr><td>events</td><td>自定义事件订阅与广播、定向 targets、ArrayBuffer 数据、保留事件拒绝</td></tr>
+          <tr><td>system</td><td><code>notify</code> / <code>confirm</code> / <code>openUrl</code> / <code>requestAuth</code></td></tr>
+          <tr><td>window</td><td>Solo 窗口控制；在 Dock 下应全部返回 <code>NOT_SUPPORTED</code></td></tr>
+          <tr><td>errors</td><td>17 个标准错误码字典与常见触发方式</td></tr>
+        </table>
+
+        <p>全局事件 <code>lab-global-suite</code> 需到控制中心「快捷键管理」绑定；局部事件 <code>lab-run-suite</code> 在页面聚焦时按 <code>Ctrl+Alt+L</code> 即可运行自检。</p>
+      </div>
+    </template>
+    <script src="./assets/core.js"></script>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">02</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">API 实验台</div>
+          <div class="cx-header__sub">window.cogx · 全量 API 自检与分组验证</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge" id="suite-badge">未运行</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，window.cogx 相关能力不可用。</div>
+
+        <div class="cx-tabs">
+          <button class="cx-tab is-active" data-panel="suite">自检</button>
+          <button class="cx-tab" data-panel="storage">storage</button>
+          <button class="cx-tab" data-panel="workspace">workspace</button>
+          <button class="cx-tab" data-panel="fetch">fetch</button>
+          <button class="cx-tab" data-panel="timer">timer</button>
+          <button class="cx-tab" data-panel="events">events</button>
+          <button class="cx-tab" data-panel="system">system</button>
+          <button class="cx-tab" data-panel="window">window</button>
+          <button class="cx-tab" data-panel="errors">errors</button>
+        </div>
+
+        <div class="cx-panel is-active" data-name="suite">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">一键自检</div>
+              <p class="cx-card__desc">按顺序调用全部可自动验证的 API。需要授权或会弹窗的项只记录预期错误码，不会打断你。</p>
+              <div class="cx-actions">
+                <button class="cx-btn cx-btn--primary" id="suite-run">运行全部自检</button>
+                <button class="cx-btn" id="suite-clear">清空结果</button>
+              </div>
+              <div class="cx-meter" style="margin-top: 12px"><div class="cx-meter__fill" id="suite-meter" style="width: 0%"></div></div>
+              <div class="cx-card__foot" id="suite-summary">尚未运行</div>
+            </div>
+          </div>
+          <div class="cx-section">
+            <div class="cx-section__head"><span class="cx-section__title">断言结果</span><span class="cx-section__hint">PASS / FAIL 与错误码</span></div>
+            <div class="cx-card cx-card--flat" id="suite-results"><div class="cx-empty">点击「运行全部自检」开始</div></div>
+          </div>
+        </div>
+
+        <div class="cx-panel" data-name="storage">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">cogx.storage <span class="cx-badge cx-badge--ok">免授权</span></div>
+              <p class="cx-card__desc">插件私有目录，配额默认 1024 MB；文本、JSON 值与 ArrayBuffer 均可写入。</p>
+              <div class="cx-actions" id="storage-actions">
+                <button class="cx-btn" data-act="write">write 文本</button>
+                <button class="cx-btn" data-act="read">read 文本</button>
+                <button class="cx-btn" data-act="list">list</button>
+                <button class="cx-btn" data-act="usage">usage</button>
+                <button class="cx-btn" data-act="binary">二进制往返</button>
+                <button class="cx-btn" data-act="missing">不存在的路径</button>
+                <button class="cx-btn cx-btn--danger" data-act="delete">delete</button>
+              </div>
+            </div>
+          </div>
+          <div class="cx-section"><pre class="cx-code" id="storage-out">等待操作…</pre></div>
+        </div>
+
+        <div class="cx-panel" data-name="workspace">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">cogx.workspace <span class="cx-badge cx-badge--warn">需授权</span></div>
+              <p class="cx-card__desc">工作区真实文件；删除进回收站。未授权时返回 PERMISSION_DENIED，可点「请求授权」打开授权弹窗。</p>
+              <div class="cx-actions" id="workspace-actions">
+                <button class="cx-btn" data-act="write">write notes/cogx-demo.txt</button>
+                <button class="cx-btn" data-act="read">read</button>
+                <button class="cx-btn" data-act="list">list</button>
+                <button class="cx-btn cx-btn--danger" data-act="delete">delete（回收站）</button>
+                <button class="cx-btn cx-btn--primary" data-act="auth">请求授权</button>
+              </div>
+            </div>
+          </div>
+          <div class="cx-section"><pre class="cx-code" id="workspace-out">等待操作…</pre></div>
+        </div>
+
+        <div class="cx-panel" data-name="fetch">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">cogx.fetch <span class="cx-badge cx-badge--info">本地免授权 / 出网需放行</span></div>
+              <p class="cx-card__desc">统一读取插件目录与出网请求；返回 Response 风格对象。本地缺文件返回 404 而非抛错。</p>
+              <div class="cx-actions" id="fetch-actions">
+                <button class="cx-btn" data-act="json">本地 JSON</button>
+                <button class="cx-btn" data-act="bin">本地 arrayBuffer</button>
+                <button class="cx-btn" data-act="missing">本地 404</button>
+                <button class="cx-btn" data-act="get">出网 GET</button>
+                <button class="cx-btn" data-act="post">出网 POST</button>
+                <button class="cx-btn" data-act="bad">非法协议</button>
+              </div>
+            </div>
+          </div>
+          <div class="cx-section"><pre class="cx-code" id="fetch-out">等待操作…</pre></div>
+        </div>
+
+        <div class="cx-panel" data-name="timer">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">cogx.timer <span class="cx-badge cx-badge--ok">计时在宿主</span></div>
+              <p class="cx-card__desc">页面只收回调，ctx 带 now / elapsed / missed；隐藏页面时观察 missed。</p>
+              <div class="cx-actions" id="timer-actions">
+                <button class="cx-btn" data-act="after">after 600ms</button>
+                <button class="cx-btn" data-act="at">at +600ms</button>
+                <button class="cx-btn cx-btn--primary" data-act="every">every 500ms</button>
+                <button class="cx-btn cx-btn--danger" data-act="clear">clear</button>
+              </div>
+              <div class="cx-divider"></div>
+              <div class="cx-row"><span class="cx-stat" id="timer-count">0</span><span class="cx-small cx-muted">回调次数 · 定时器 id: <span id="timer-id">—</span></span></div>
+            </div>
+          </div>
+          <div class="cx-section"><pre class="cx-code" id="timer-out">等待操作…</pre></div>
+        </div>
+
+        <div class="cx-panel" data-name="events">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">cogx.on / off / emit</div>
+              <p class="cx-card__desc">自定义事件可收可发；宿主事件只可 on；<span class="cx-mono">_cogx_</span> 前缀既不能 emit 也不能 on。</p>
+              <div class="cx-actions" id="events-actions">
+                <button class="cx-btn cx-btn--primary" data-act="subscribe">订阅 lab-ping / lab-bin</button>
+                <button class="cx-btn" data-act="unsubscribe">取消订阅</button>
+                <button class="cx-btn" data-act="json">广播 JSON</button>
+                <button class="cx-btn" data-act="binary">广播 ArrayBuffer</button>
+                <button class="cx-btn" data-act="target">定向发送</button>
+                <button class="cx-btn cx-btn--danger" data-act="reserved">emit 保留事件</button>
+                <button class="cx-btn cx-btn--danger" data-act="prefix">emit _cogx_ 前缀</button>
+              </div>
+            </div>
+          </div>
+          <div class="cx-section"><pre class="cx-code" id="events-out">等待操作…</pre></div>
+        </div>
+
+        <div class="cx-panel" data-name="system">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">通知 / 确认 / 外链 / 授权</div>
+              <p class="cx-card__desc">notify 2s 内合并、confirm 500ms 间隔；点击通知卡会向本页推送 notify-click。</p>
+              <div class="cx-actions" id="system-actions">
+                <button class="cx-btn" data-act="notify">notify</button>
+                <button class="cx-btn" data-act="confirm">confirm</button>
+                <button class="cx-btn" data-act="url">openUrl</button>
+                <button class="cx-btn" data-act="badurl">openUrl 非法地址</button>
+                <button class="cx-btn cx-btn--primary" data-act="auth">requestAuth</button>
+              </div>
+            </div>
+          </div>
+          <div class="cx-section"><pre class="cx-code" id="system-out">等待操作…</pre></div>
+        </div>
+
+        <div class="cx-panel" data-name="window">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">cogx.window / cogx.plugin <span class="cx-badge cx-badge--warn">Solo 限定</span></div>
+              <p class="cx-card__desc">Dock iframe 与 Weblet 调用 cogx.window 会抛 NOT_SUPPORTED；以 Solo 形态启动后可完整验证窗口控制。</p>
+              <div class="cx-actions" id="window-actions">
+                <button class="cx-btn" data-act="state">getState</button>
+                <button class="cx-btn" data-act="min">minimize</button>
+                <button class="cx-btn" data-act="max">toggleMaximize</button>
+                <button class="cx-btn" data-act="full">toggleFullscreen</button>
+                <button class="cx-btn" data-act="run">唤醒窗口工坊</button>
+                <button class="cx-btn cx-btn--danger" data-act="close">close</button>
+                <button class="cx-btn cx-btn--danger" data-act="exit">plugin.exit</button>
+              </div>
+            </div>
+          </div>
+          <div class="cx-section"><pre class="cx-code" id="window-out">等待操作…</pre></div>
+        </div>
+
+        <div class="cx-panel" data-name="errors">
+          <div class="cx-section">
+            <div class="cx-card">
+              <div class="cx-card__title">标准错误码</div>
+              <p class="cx-card__desc">所有异步 API 失败时抛 <span class="cx-mono">{ code, message }</span>；后 6 个仅宿主快捷键校验使用。</p>
+              <table class="cx-table"><thead><tr><th>code</th><th>含义</th></tr></thead><tbody id="error-table"></tbody></table>
+              <div class="cx-divider"></div>
+              <div class="cx-actions" id="errors-actions">
+                <button class="cx-btn" data-act="notfound">触发 NOT_FOUND</button>
+                <button class="cx-btn" data-act="invalid">触发 INVALID_ARGUMENT</button>
+                <button class="cx-btn" data-act="denied">触发 PERMISSION_DENIED</button>
+              </div>
+            </div>
+          </div>
+          <div class="cx-section"><pre class="cx-code" id="errors-out">等待操作…</pre></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">事件日志</span>
+            <span class="cx-section__hint">宿主推送与自检记录</span>
+            <button class="cx-btn" id="log-clear" style="margin-left: auto">清空</button>
+          </div>
+          <pre class="cx-log" id="cx-log"></pre>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        var ERROR_HINTS = {
+          PERMISSION_DENIED: "未授权或授权被撤回；可调用 requestAuth()",
+          NOT_FOUND: "目标不存在：文件、运行实例或要唤醒的插件",
+          INVALID_ARGUMENT: "参数非法：路径越界、协议不允许、字段类型不对",
+          NOT_SUPPORTED: "当前形态不支持，例如 Dock 中调用 window",
+          TOO_LARGE: "单次体积或存储配额超限",
+          TOO_MANY: "数量超限，例如定时器过多",
+          RATE_LIMITED: "调用太频繁或并发超限",
+          DISCONNECTED: "与宿主的连接断开且重连失败",
+          TIMEOUT: "调用超过默认 30 秒或传入的 timeout",
+          NETWORK_ERROR: "fetch 出网失败：DNS、连接或代理",
+          INTERNAL: "宿主内部错误",
+          SHORTCUT_INVALID: "组合键格式无效",
+          SHORTCUT_MODIFIER_REQUIRED: "缺少必需的修饰键",
+          SHORTCUT_RESERVED: "系统保留组合",
+          SHORTCUT_DUPLICATE: "同一组内重复绑定",
+          SHORTCUT_EVENT_INVALID: "事件为空、未知或不可用",
+          SHORTCUT_LIMIT_EXCEEDED: "绑定行数或事件数超限"
+        };
+        Object.keys(ERROR_HINTS).forEach(function (code) {
+          var tr = document.createElement("tr");
+          var a = document.createElement("td"); a.className = "cx-mono"; a.textContent = code;
+          var b = document.createElement("td"); b.textContent = ERROR_HINTS[code];
+          tr.append(a, b); CxDemo.el("error-table").appendChild(tr);
+        });
+
+        function out(id, text) { CxDemo.el(id).textContent = typeof text === "string" ? text : CxDemo.pretty(text); }
+        function actions(id, fn) {
+          CxDemo.el(id).addEventListener("click", function (ev) {
+            var btn = ev.target.closest("[data-act]");
+            if (!btn) return;
+            Promise.resolve().then(function () { return fn(btn.getAttribute("data-act")); })
+              .catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); out(id.replace("actions", "out"), CxDemo.errText(e)); });
+          });
+        }
+        function guard() { if (!api) throw new Error("未注入 window.cogx"); return api; }
+        async function rejected(fn, allowed) {
+          try { await fn(); return "意外成功：请人工确认"; }
+          catch (e) {
+            if (allowed && allowed.length && allowed.indexOf(e.code) === -1) throw e;
+            return "预期拒绝 " + CxDemo.errText(e);
+          }
+        }
+
+        /* ---------- 一键自检 ---------- */
+        var SUITE = [
+          ["instance / meta / config", async function () {
+            var a = guard(); return a.instance.pluginId + " · " + a.meta.version;
+          }],
+          ["storage 文本往返", async function () {
+            var a = guard(); await a.storage.write({ path: "suite/count", content: "42" });
+            var r = await a.storage.read({ path: "suite/count" });
+            if (r.content !== "42") throw new Error("内容不一致");
+            return "write → read = 42";
+          }],
+          ["storage.list", async function () {
+            var r = await guard().storage.list({ path: "" }); return r.entries.length + " 项";
+          }],
+          ["storage.usage", async function () {
+            var r = await guard().storage.usage(); return r.used + " / " + r.quota + " bytes";
+          }],
+          ["storage 二进制往返", async function () {
+            var a = guard(), buf = new Uint8Array([0, 1, 2, 253, 254, 255]).buffer;
+            await a.storage.write({ path: "suite/blob.bin", content: buf });
+            var r = await a.storage.read({ path: "suite/blob.bin", responseType: "binary" });
+            if (!(r.content instanceof ArrayBuffer)) throw new Error("未返回 ArrayBuffer");
+            return new Uint8Array(r.content).length + " bytes";
+          }],
+          ["storage.delete", async function () {
+            await guard().storage.delete({ path: "suite/count" }); return "已删除";
+          }],
+          ["storage 缺失路径 → NOT_FOUND", async function () {
+            return rejected(function () { return guard().storage.read({ path: "suite/__missing__" }); }, ["NOT_FOUND"]);
+          }],
+          ["fetch 本地 JSON", async function () {
+            var r = await guard().fetch({ url: "./assets/data.json" });
+            if (!r.ok) throw new Error("status " + r.status);
+            return "status " + r.status + " · " + JSON.stringify(await r.json());
+          }],
+          ["fetch 本地 arrayBuffer", async function () {
+            var r = await guard().fetch({ url: "./assets/data.json" });
+            return (await r.arrayBuffer()).byteLength + " bytes";
+          }],
+          ["fetch 本地 404 返回响应", async function () {
+            var r = await guard().fetch({ url: "./assets/not-here.json" });
+            if (r.status !== 404) throw new Error("期望 404，实际 " + r.status);
+            return "status 404 · ok=" + r.ok;
+          }],
+          ["fetch 非法协议 → INVALID_ARGUMENT", async function () {
+            return rejected(function () { return guard().fetch({ url: "file:///etc/passwd" }); });
+          }],
+          ["timer.after", async function () {
+            await new Promise(function (resolve, reject) {
+              guard().timer.after({ ms: 120, handler: resolve }).catch(reject);
+              setTimeout(function () { reject(new Error("timer.after 超时")); }, 3000);
+            }); return "120ms 回调已收到";
+          }],
+          ["timer.at", async function () {
+            await new Promise(function (resolve, reject) {
+              guard().timer.at({ time: Date.now() + 120, handler: resolve }).catch(reject);
+              setTimeout(function () { reject(new Error("timer.at 超时")); }, 3000);
+            }); return "定时点回调已收到";
+          }],
+          ["timer.every + clear", async function () {
+            var a = guard(), count = 0;
+            await new Promise(function (resolve, reject) {
+              a.timer.every({ ms: 100, handler: function () {
+                count += 1;
+                if (count === 2) resolve();
+              } }).then(function (t) {
+                window.setTimeout(function () { a.timer.clear({ id: t.id }).catch(function () {}); }, 350);
+              }).catch(reject);
+              setTimeout(function () { reject(new Error("timer.every 超时")); }, 4000);
+            }); return "收到 " + count + " 次回调并清除";
+          }],
+          ["on / emit / off 自定义事件", async function () {
+            var a = guard();
+            var sub = await a.on({ event: "lab-suite-ping", handler: function () {} });
+            await a.emit({ event: "lab-suite-ping", data: { suite: true } });
+            await a.off({ id: sub.id }); return "订阅 id=" + sub.id + " 已释放";
+          }],
+          ["shortcuts.on / off", async function () {
+            var a = guard(), off = a.shortcuts.on("lab-run-suite", function () {});
+            if (typeof off !== "function") throw new Error("未返回取消订阅函数");
+            off(); return "注册与注销成功";
+          }],
+          ["emit 宿主保留事件被拒绝", async function () {
+            return rejected(function () { return guard().emit({ event: "visibility-change", data: { visible: true } }); });
+          }],
+          ["emit _cogx_ 前缀被拒绝", async function () {
+            return rejected(function () { return guard().emit({ event: "_cogx_internal", data: {} }); });
+          }],
+          ["Dock 下 window.getState → NOT_SUPPORTED", async function () {
+            return rejected(function () { return guard().window.getState(); }, ["NOT_SUPPORTED"]);
+          }],
+          ["workspace.read 授权前置", async function () {
+            try { var r = await guard().workspace.read({ path: "notes/cogx-demo.txt" }); return "已授权 · " + r.content.slice(0, 40); }
+            catch (e) { return "未授权或文件不存在 · " + CxDemo.errText(e); }
+          }],
+          ["出网 GET 授权前置", async function () {
+            try {
+              var r = await guard().fetch({ url: "https://api.github.com/zen", timeout: 4000 });
+              return "status " + r.status + " · " + (await r.text()).slice(0, 40);
+            } catch (e) { return "需放行或网络不可用 · " + CxDemo.errText(e); }
+          }]
+        ];
+        var running = false;
+        function runSuite() {
+          if (running) return;
+          if (!api) return CxDemo.log("cx-log", "未注入 window.cogx，无法自检", "warn");
+          running = true;
+          CxDemo.badge("suite-badge", "运行中", "info");
+          CxDemo.el("suite-results").textContent = "";
+          CxDemo.log("cx-log", "开始运行 " + SUITE.length + " 项自检", "info");
+          api.shortcuts.on("lab-global-suite", function () { CxDemo.log("cx-log", "global 事件 lab-global-suite 触发", "info"); });
+          CxDemo.runSuite(SUITE, {
+            log: "cx-log",
+            onResult: function (results) {
+              CxDemo.renderSuite("suite-results", results);
+              CxDemo.el("suite-meter").style.width = Math.round(results.length / SUITE.length * 100) + "%";
+              var pass = results.filter(function (r) { return r.ok; }).length;
+              CxDemo.el("suite-summary").textContent = pass + " / " + SUITE.length + " 通过";
+            }
+          }).then(function (results) {
+            running = false;
+            var pass = results.filter(function (r) { return r.ok; }).length;
+            CxDemo.badge("suite-badge", pass + "/" + results.length, pass === results.length ? "ok" : "warn");
+          });
+        }
+        CxDemo.bind("suite-run", runSuite);
+        CxDemo.bind("suite-clear", function () { CxDemo.el("suite-results").innerHTML = '<div class="cx-empty">点击「运行全部自检」开始</div>'; CxDemo.el("suite-meter").style.width = "0%"; CxDemo.badge("suite-badge", "未运行"); });
+
+        /* ---------- storage ---------- */
+        actions("storage-actions", async function (act) {
+          var a = guard(), r, text = "";
+          switch (act) {
+            case "write": await a.storage.write({ path: "demo/note.txt", content: "CogX API Lab · " + new Date().toISOString() }); text = "write ok"; break;
+            case "read": r = await a.storage.read({ path: "demo/note.txt" }); text = r.content; break;
+            case "list": r = await a.storage.list({ path: "" }); text = CxDemo.pretty(r); break;
+            case "usage": r = await a.storage.usage(); text = CxDemo.pretty(r); break;
+            case "binary":
+              await a.storage.write({ path: "demo/blob.bin", content: new Uint8Array([1, 2, 3, 4, 5]).buffer });
+              r = await a.storage.read({ path: "demo/blob.bin", responseType: "binary" });
+              text = "ArrayBuffer: " + Array.from(new Uint8Array(r.content)).join(", "); break;
+            case "missing": r = await a.storage.read({ path: "demo/__missing__" }); text = CxDemo.pretty(r); break;
+            case "delete": r = await a.storage.delete({ path: "demo/note.txt" }); text = CxDemo.pretty(r); break;
+          }
+          out("storage-out", text); CxDemo.log("cx-log", "storage." + act + " → " + String(text).slice(0, 120), "ok");
+        });
+
+        /* ---------- workspace ---------- */
+        actions("workspace-actions", async function (act) {
+          var a = guard(), r, text = "";
+          switch (act) {
+            case "write": await a.workspace.write({ path: "notes/cogx-demo.txt", content: "来自 API 实验台 · " + new Date().toISOString() }); text = "write ok"; break;
+            case "read": r = await a.workspace.read({ path: "notes/cogx-demo.txt" }); text = r.content; break;
+            case "list": r = await a.workspace.list({ path: "notes" }); text = CxDemo.pretty(r); break;
+            case "delete": r = await a.workspace.delete({ path: "notes/cogx-demo.txt" }); text = CxDemo.pretty(r); break;
+            case "auth": r = await a.requestAuth(); text = CxDemo.pretty(r); break;
+          }
+          out("workspace-out", text); CxDemo.log("cx-log", "workspace." + act + " → " + String(text).slice(0, 120), "ok");
+        });
+
+        /* ---------- fetch ---------- */
+        actions("fetch-actions", async function (act) {
+          var a = guard(), r, text = "";
+          switch (act) {
+            case "json": r = await a.fetch({ url: "./assets/data.json" }); text = r.status + "\n" + CxDemo.pretty(await r.json()); break;
+            case "bin": r = await a.fetch({ url: "./assets/data.json" }); text = (await r.arrayBuffer()).byteLength + " bytes"; break;
+            case "missing": r = await a.fetch({ url: "./assets/not-here.json" }); text = "status=" + r.status + " ok=" + r.ok; break;
+            case "get": r = await a.fetch({ url: "https://api.github.com/zen", timeout: 8000 }); text = r.status + "\n" + await r.text(); break;
+            case "post":
+              r = await a.fetch({ url: "https://httpbin.org/post", method: "POST",
+                headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "cogx-api-lab" }), timeout: 8000 });
+              text = r.status + "\n" + (await r.text()).slice(0, 500); break;
+            case "bad": r = await a.fetch({ url: "file:///etc/passwd" }); text = CxDemo.pretty(r); break;
+          }
+          out("fetch-out", text); CxDemo.log("cx-log", "fetch." + act + " → " + String(text).slice(0, 120), "ok");
+        });
+
+        /* ---------- timer ---------- */
+        var timerId = null, ticks = 0;
+        actions("timer-actions", async function (act) {
+          var a = guard(), r;
+          switch (act) {
+            case "after":
+              r = await a.timer.after({ ms: 600, handler: function (ctx) { tick(ctx, "after"); } });
+              out("timer-out", "after 已登记 id=" + r.id); break;
+            case "at":
+              r = await a.timer.at({ time: Date.now() + 600, handler: function (ctx) { tick(ctx, "at"); } });
+              out("timer-out", "at 已登记 id=" + r.id); break;
+            case "every":
+              r = await a.timer.every({ ms: 500, handler: function (ctx) { tick(ctx, "every"); } });
+              timerId = r.id; CxDemo.el("timer-id").textContent = String(r.id); out("timer-out", "every 已启动 id=" + r.id); break;
+            case "clear":
+              if (timerId === null) { out("timer-out", "没有运行中的 every 定时器"); break; }
+              r = await a.timer.clear({ id: timerId }); out("timer-out", CxDemo.pretty(r)); timerId = null;
+              CxDemo.el("timer-id").textContent = "—"; break;
+          }
+          CxDemo.log("cx-log", "timer." + act, "ok");
+        });
+        function tick(ctx, kind) {
+          ticks += 1; CxDemo.el("timer-count").textContent = String(ticks);
+          out("timer-out", kind + " → " + CxDemo.pretty(ctx));
+        }
+
+        /* ---------- events ---------- */
+        var subId = null;
+        actions("events-actions", async function (act) {
+          var a = guard();
+          switch (act) {
+            case "subscribe":
+              if (subId !== null) { out("events-out", "已订阅 id=" + subId); break; }
+              var sub = await a.on({ event: ["lab-ping", "lab-bin"], handler: function (p) {
+                var text = p.data instanceof ArrayBuffer ? "ArrayBuffer(" + p.data.byteLength + ")" : CxDemo.pretty(p.data);
+                out("events-out", p.event + " ← " + p.sender + "\n" + text);
+              } });
+              subId = sub.id; out("events-out", "已订阅 id=" + subId); break;
+            case "unsubscribe":
+              if (subId === null) { out("events-out", "尚未订阅"); break; }
+              await a.off({ id: subId }); out("events-out", "已取消订阅 id=" + subId); subId = null; break;
+            case "json": await a.emit({ event: "lab-ping", data: { hello: "cogx", at: Date.now() } }); out("events-out", "已广播 lab-ping"); break;
+            case "binary": await a.emit({ event: "lab-bin", data: new Uint8Array([9, 8, 7, 6, 5]).buffer }); out("events-out", "已广播 lab-bin（ArrayBuffer）"); break;
+            case "target": await a.emit({ event: "lab-ping", data: { directed: true }, targets: [a.config.peer || "event-bus"] }); out("events-out", "定向发送给 " + (a.config.peer || "event-bus")); break;
+            case "reserved": await a.emit({ event: "visibility-change", data: { visible: true } }); out("events-out", "意外成功"); break;
+            case "prefix": await a.emit({ event: "_cogx_internal", data: {} }); out("events-out", "意外成功"); break;
+          }
+          CxDemo.log("cx-log", "events." + act, "ok");
+        });
+
+        /* ---------- system ---------- */
+        actions("system-actions", async function (act) {
+          var a = guard(), r, text = "";
+          switch (act) {
+            case "notify": r = await a.notify({ title: "API 实验台", body: "点击这张卡会触发 notify-click", data: { from: "api-lab" } }); text = CxDemo.pretty(r); break;
+            case "confirm": r = await a.confirm({ title: "确认测试", message: "收到这个弹窗说明 cogx.confirm 工作正常", confirmText: "确认", cancelText: "取消" }); text = CxDemo.pretty(r); break;
+            case "url": r = await a.openUrl({ url: "https://cogx.run" }); text = CxDemo.pretty(r); break;
+            case "badurl": r = await a.openUrl({ url: "file:///C:/windows" }); text = CxDemo.pretty(r); break;
+            case "auth": r = await a.requestAuth(); text = CxDemo.pretty(r); break;
+          }
+          out("system-out", text); CxDemo.log("cx-log", "system." + act + " → " + String(text).slice(0, 120), "ok");
+        });
+
+        /* ---------- window ---------- */
+        actions("window-actions", async function (act) {
+          var a = guard(), r, text = "";
+          switch (act) {
+            case "state": r = await a.window.getState(); text = CxDemo.pretty(r); break;
+            case "min": r = await a.window.minimize(); text = CxDemo.pretty(r); break;
+            case "max": r = await a.window.toggleMaximize(); text = CxDemo.pretty(r); break;
+            case "full": r = await a.window.toggleFullscreen(); text = CxDemo.pretty(r); break;
+            case "close": r = await a.window.close(); text = CxDemo.pretty(r); break;
+            case "run": r = await a.plugin.run({ target: "window-studio" }); text = "已唤醒 window-studio"; break;
+            case "exit": r = await a.plugin.exit(); text = "实例已结束"; break;
+          }
+          out("window-out", text); CxDemo.log("cx-log", "window." + act + " → " + String(text).slice(0, 120), "ok");
+        });
+
+        /* ---------- errors ---------- */
+        actions("errors-actions", async function (act) {
+          var a = guard();
+          try {
+            if (act === "notfound") await a.storage.read({ path: "__nope__" });
+            if (act === "invalid") await a.emit({ event: "_cogx_forbidden", data: {} });
+            if (act === "denied") await a.workspace.write({ path: "notes/denied.txt", content: "x" });
+            out("errors-out", "意外成功");
+          } catch (e) { out("errors-out", CxDemo.errText(e) + "\n\n" + (ERROR_HINTS[e.code] || "")); }
+        });
+
+        CxDemo.bind("log-clear", function () { CxDemo.clearLog("cx-log"); });
+        if (api) {
+          var off = api.shortcuts.on("lab-run-suite", function () { CxDemo.log("cx-log", "局部快捷键 Ctrl+Alt+L 触发自检", "info"); runSuite(); });
+          window.addEventListener("beforeunload", function () { if (off) off(); });
+          CxDemo.watchHost("cx-log");
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CogX 开发者示例 · 导览</title>
+    <meta name="description" content="整套开发者示例的入口：一般插件 Dock 形态、实例上下文、插件唤醒与宿主事件" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "示例导览 · Developer Samples",
+        "description": "整套示例的入口：一般插件 Dock 形态、实例上下文、插件唤醒与宿主事件",
+        "version": "1.0.0",
+        "keywords": ["demo", "guide", "dock", "instance"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "guide-open-lab", "title": "导览：打开 API 实验台", "scope": "global", "default": "Ctrl+Alt+G" }
+        ],
+        "config": {
+          "nickname": { "type": "string", "title": "称呼", "default": "开发者" }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 示例导览
+
+      这是 CogX 开发者示例项目（挂载源）的首页，本身也是一个标准一般插件（Dock 形态）。
+
+      - 展示 `cogx.instance` 的身份字段、`cogx.meta` 与 `cogx.config`
+      - 用 `cogx.plugin.run` 一键唤醒其余 17 个同源插件，验证同源插件名与运行实例聚焦
+      - 用 `cogx.emit` / `cogx.notify` / `cogx.openUrl` / `cogx.requestAuth` 做快速冒烟
+      - 订阅 `visibility-change`、`config-change`、`instance-change`、`notify-click` 四个宿主事件
+      - 在控制中心「全局管理 → 界面 → 快捷键管理」为 `guide-open-lab` 绑定全局键后，本页按钮会收到 `cogx.shortcuts.on` 回调
+
+      说明书 `#cogx-readme` 的两种形式与全部边界都有专门示例：多数插件用 Markdown `script`；`config-studio` / `api-lab` / `theme-lab` 用 HTML `template`（分别覆盖 style 作用域、清理规则与 Shadow DOM 变量穿透）；`readme-lab` 用 `script type="text/html"`；`readme-both` 刻意双写测优先级；`readme-none` 不写说明书测缺省。
+
+      同目录还附带 3 套主题（`aurora` / `paper` / `neon-grid`），它们不只改颜色，还在圆角、字号行高、字重、字体栈、间距刻度与窗口标题栏高度上取三档梯度；切换后本页配色与尺规都会热更新，用 `theme-lab` 可直接对比。
+    </script>
+    <script src="./assets/core.js"></script>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">01</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">CogX 开发者示例</div>
+          <div class="cx-header__sub">18 个插件 · 3 套主题 · window.cogx 与说明书规范全量覆盖</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--info" id="mode">dock</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，window.cogx 相关能力不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-card">
+            <div class="cx-row" style="align-items: flex-start">
+              <div>
+                <div class="cx-card__title">你好，<span id="hello">开发者</span> 👋</div>
+                <p class="cx-card__desc">每个卡片都是一个可独立拷走的插件目录：只有 HTML / CSS / JS，无需构建。点击「启动」即可唤醒对应示例。</p>
+              </div>
+              <span class="cx-badge cx-badge--ok">挂载源示例 v1.0.0</span>
+            </div>
+            <div class="cx-divider"></div>
+            <dl class="cx-kv" id="identity"></dl>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">示例矩阵</span>
+            <span class="cx-section__hint">按 CogX 能力分组 · 点击启动</span>
+          </div>
+          <div class="cx-grid" id="matrix"></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">配套主题包</span><span class="cx-section__hint">工作区主题设置中切换，插件页变量热更新</span></div>
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title">极光 · aurora <span class="cx-badge cx-badge--info">dark</span></div>
+              <p class="cx-card__desc">深靛底 + 青紫极光；紧凑档非颜色变量：<span class="cx-mono">--radius: 0.375rem</span>、小字号、紧凑间距、标题栏 2rem。</p>
+              <div class="cx-swatches"><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#0b1020"></div><div class="cx-swatch__name">--background</div></div><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#7c6cf5"></div><div class="cx-swatch__name">--primary</div></div><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#38d9c4"></div><div class="cx-swatch__name">--ring</div></div></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">纸感 · paper <span class="cx-badge cx-badge--warn">light</span></div>
+              <p class="cx-card__desc">暖白纸面 + 朱砂强调；宽松档：<span class="cx-mono">--radius: 1.375rem</span>、衬线字体栈、大字号行高、宽松间距、标题栏 2.75rem。</p>
+              <div class="cx-swatches"><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#faf6ef"></div><div class="cx-swatch__name">--background</div></div><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#b4472e"></div><div class="cx-swatch__name">--primary</div></div><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#e7dcc8"></div><div class="cx-swatch__name">--border</div></div></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">霓虹网格 · neon-grid <span class="cx-badge cx-badge--ok">stress</span></div>
+              <p class="cx-card__desc">变量压力测试：圆角全 0、字号与间距放大、重字重、标题栏 3rem、荧光网格纹理。用 <span class="cx-mono">theme-lab</span> 的圆角尺 / 字号梯 / 间距尺验证。</p>
+              <div class="cx-swatches"><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#080b10"></div><div class="cx-swatch__name">--background</div></div><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#b6ff3c"></div><div class="cx-swatch__name">--primary</div></div><div class="cx-swatch"><div class="cx-swatch__chip" style="background:#34f0d0"></div><div class="cx-swatch__name">--ring</div></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">快速冒烟</span><span class="cx-section__hint">不依赖额外授权</span></div>
+          <div class="cx-card">
+            <div class="cx-actions">
+              <button class="cx-btn cx-btn--primary" id="quick-emit">广播 guide-hello 事件</button>
+              <button class="cx-btn" id="quick-notify">发送通知卡</button>
+              <button class="cx-btn" id="quick-url">打开 cogx.run</button>
+              <button class="cx-btn" id="quick-auth">请求授权</button>
+              <button class="cx-btn" id="quick-run">唤醒 API 实验台</button>
+            </div>
+            <div class="cx-card__foot">通知卡被点击时，宿主会向本页推送 <span class="cx-mono">notify-click</span>，data 原样带回。</div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">事件日志</span>
+            <span class="cx-section__hint">宿主推送与调用记录</span>
+            <button class="cx-btn" id="log-clear" style="margin-left: auto">清空</button>
+          </div>
+          <pre class="cx-log" id="cx-log"></pre>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        var MATRIX = [
+          ["01", "guide", "示例导览", "一般插件 · Dock / instance / plugin.run", "dock"],
+          ["02", "api-lab", "API 实验台", "window.cogx 全量 API 自检", "dock"],
+          ["03", "shortcuts", "快捷键绑定", "global / plugin 作用域与 shortcuts.on", "dock"],
+          ["04", "config-studio", "配置工坊", "JSON Schema 表单与 config-change", "dock"],
+          ["05", "event-bus", "事件总线", "on / off / emit / 二进制 / 保留事件", "dock"],
+          ["06", "comm-link", "通信对端", "跨插件唤醒与定向回复", "dock"],
+          ["07", "window-studio", "窗口工坊", "Solo 自绘标题栏与 cogx.window", "solo"],
+          ["08", "wallpaper-clock", "壁纸时钟", "壁纸模式与宿主定时器", "wallpaper"],
+          ["09", "weblet-studio", "Weblet 工作台", "远程页面注入与 openExternal", "weblet"],
+          ["10", "theme-lab", "主题检视台", "全变量尺规与主题差异对比", "dock"],
+          ["11", "weblet-search", "Weblet 搜索条", "顶部工具条注入 · 热词 / storage / openUrl", "weblet"],
+          ["12", "weblet-reader", "Weblet 阅读抽屉", "侧边抽屉 · 远程 DOM 与排版改造", "weblet"],
+          ["13", "weblet-devtools", "Weblet 变量探针", "--cogx-* 全量采样与公开工具类", "weblet"],
+          ["14", "weblet-canvas", "Weblet 创作胶囊", "浮动胶囊 · 宿主计时 / 二进制存储", "weblet"],
+          ["15", "weblet-board", "Weblet 能力看板", "角标 + 覆盖层 · 跨插件通信", "weblet"],
+          ["16", "readme-lab", "说明书实验室", "script type=text/html · 清理 / Shadow DOM", "dock"],
+          ["17", "readme-both", "双写优先级", "script 与 template 同写 · 解析顺序", "dock"],
+          ["18", "readme-none", "缺省说明书", "#cogx-readme 缺省分支", "dock"]
+        ];
+        var box = CxDemo.el("matrix");
+        MATRIX.forEach(function (item) {
+          var card = document.createElement("div");
+          card.className = "cx-card cx-card--flat";
+          var title = document.createElement("div");
+          title.className = "cx-card__title";
+          title.innerHTML = '<span class="cx-mono cx-muted">' + item[0] + "</span> " + item[2] +
+            ' <span class="cx-badge" style="margin-left:auto">' + item[4] + "</span>";
+          var desc = document.createElement("p");
+          desc.className = "cx-card__desc";
+          desc.textContent = item[3];
+          var id = document.createElement("div");
+          id.className = "cx-mono cx-small cx-muted";
+          id.textContent = item[1];
+          var actions = document.createElement("div");
+          actions.className = "cx-actions";
+          actions.style.marginTop = "10px";
+          var btn = document.createElement("button");
+          btn.className = "cx-btn cx-btn--primary";
+          btn.textContent = item[1] === "guide" ? "回到本页" : "启动";
+          btn.addEventListener("click", function () {
+            if (!api) return CxDemo.log("cx-log", "未注入 window.cogx，无法唤醒插件", "warn");
+            api.plugin.run({ target: item[1] })
+              .then(function () { CxDemo.log("cx-log", "已唤醒 " + item[1], "ok"); })
+              .catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+          });
+          actions.appendChild(btn);
+          card.append(title, desc, id, actions);
+          box.appendChild(card);
+        });
+
+        function render() {
+          if (!api) return;
+          var i = api.instance;
+          var rows = [
+            ["工作区", i.workspaceId], ["插件标识", i.pluginId], ["插件名", i.pluginName],
+            ["来源", i.source], ["运行形态", i.mode], ["语言", i.language],
+            ["授权快照", JSON.stringify(i.auth)], ["标题 / 版本", api.meta.title + " / " + api.meta.version],
+            ["配置", JSON.stringify(api.config)]
+          ];
+          var dl = CxDemo.el("identity");
+          dl.textContent = "";
+          rows.forEach(function (r) {
+            var dt = document.createElement("dt"); dt.textContent = r[0];
+            var dd = document.createElement("dd"); dd.textContent = String(r[1]);
+            dl.append(dt, dd);
+          });
+          CxDemo.el("mode").textContent = i.mode;
+          CxDemo.el("hello").textContent = (api.config && api.config.nickname) || "开发者";
+        }
+        render();
+
+        CxDemo.bindAll({
+          "quick-emit": function () { return api.emit({ event: "guide-hello", data: { from: "guide", at: Date.now() } }); },
+          "quick-notify": function () { return api.notify({ title: "示例导览", body: "点击这张卡会触发 notify-click", data: { round: 1 } }); },
+          "quick-url": function () { return api.openUrl({ url: "https://cogx.run" }); },
+          "quick-auth": function () { return api.requestAuth(); },
+          "quick-run": function () { return api.plugin.run({ target: "api-lab" }); },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+
+        if (api) {
+          var off = api.shortcuts.on("guide-open-lab", function () {
+            CxDemo.log("cx-log", "全局事件 guide-open-lab 已触发 → 唤醒 API 实验台", "info");
+            api.plugin.run({ target: "api-lab" }).catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+          });
+          window.addEventListener("beforeunload", function () { if (off) off(); });
+          CxDemo.watchHost("cx-log", function (p) { if (p.event === "config-change" || p.event === "instance-change") render(); });
+        }
+      });
+    </script>
+  </body>
+</html>

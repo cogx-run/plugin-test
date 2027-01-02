@@ -1,0 +1,4 @@
+{
+  "templates": ["空白画布", "流程图", "架构草图", "周会白板", "思维导图"],
+  "note": "Weblet 本地读取示例：cogx.fetch('./assets/templates.json')，以 index.html 虚拟根为基准，免授权且无大小上限"
+}

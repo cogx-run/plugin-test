@@ -1,0 +1,38 @@
+[
+  {
+    "tag": "<script id=\"cogx-readme\" type=\"text/markdown\">",
+    "format": "Markdown",
+    "note": "规范推荐写法，markdown-it 渲染后经 DOMPurify 清理",
+    "sample": "guide 等 13 个插件"
+  },
+  {
+    "tag": "<template id=\"cogx-readme\">",
+    "format": "Html",
+    "note": "HTML + <style>，脚本与内联事件被清理，渲染在 Shadow DOM",
+    "sample": "config-studio / api-lab / theme-lab"
+  },
+  {
+    "tag": "<script id=\"cogx-readme\" type=\"text/html\">",
+    "format": "Html",
+    "note": "宿主归一化分支：type=text/html 时按 HTML 说明书处理",
+    "sample": "readme-lab（本插件）"
+  },
+  {
+    "tag": "<script id=\"cogx-readme\"> 无 type 或 type=text/markdown",
+    "format": "Markdown",
+    "note": "type 缺省或非 text/html 一律按 Markdown 处理",
+    "sample": "宿主默认分支"
+  },
+  {
+    "tag": "script + template 同时存在",
+    "format": "script 优先",
+    "note": "规范要求二选一；两者都写时以 script 为准",
+    "sample": "readme-both"
+  },
+  {
+    "tag": "不写，或内容 trim 后为空",
+    "format": "无说明书",
+    "note": "parse_index_readme 返回 None，info 按钮无内容",
+    "sample": "readme-none"
+  }
+]

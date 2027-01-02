@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>壁纸时钟 · Wallpaper Clock</title>
+    <meta name="description" content="壁纸模式动态时钟：100vw/100vh 适配、宿主定时器、可见性暂停与本地数据读取" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "壁纸时钟 · Wallpaper Clock",
+        "description": "壁纸模式一般插件：宿主定时器驱动、100vw/100vh 自适应、visibility-change 暂停、storage 持久化与本地 fetch",
+        "version": "1.0.0",
+        "keywords": ["demo", "wallpaper", "timer", "visibility", "clock"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "clock-notify", "title": "壁纸时钟：报时通知", "scope": "global", "default": "Ctrl+Alt+H" }
+        ],
+        "config": {
+          "showSeconds": { "type": "boolean", "title": "显示秒", "default": true },
+          "tone": { "type": "string", "title": "光晕色调", "enum": ["aurora", "sunset", "mono"], "default": "aurora" }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 壁纸时钟
+
+      一般插件的壁纸形态示例：在控制中心「全局管理 → 界面 → 壁纸模式」或插件坞右键「以壁纸模式启动」运行。
+
+      - 页面按 `100vw` / `100vh` 适配并禁止滚动，与 Dock / Solo 互斥，不改变 `defaultMode`
+      - 时间由 `cogx.timer.every({ ms: 1000 })` 在宿主侧计时，页面只收回调（ctx 带 now / elapsed / missed）
+      - 订阅 `visibility-change`，隐藏时暂停光晕动画并提示后台行为
+      - 用 `cogx.storage` 记录累计启动次数，用 `cogx.fetch("./assets/quotes.json")` 读取本地文案
+      - 壁纸窗口无边框、铺满显示器桌面层、不响应真实鼠标，也不显示导航栏与开发者工具栏
+      - 全局事件 `clock-notify` 绑定后可用系统快捷键报时，验证壁纸形态下 API 仍可用
+    </script>
+    <script src="./assets/core.js"></script>
+    <style>
+      html, body { width: 100vw; height: 100vh; overflow: hidden; }
+      .wc { position: relative; width: 100vw; height: 100vh; overflow: hidden; display: grid; place-items: center;
+            background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--cx-primary) 12%, var(--cx-bg)), var(--cx-bg) 70%); }
+      .wc__orb { position: absolute; border-radius: 50%; filter: blur(64px); opacity: .35; animation: wc-float 14s ease-in-out infinite alternate; pointer-events: none; }
+      .wc__orb--a { width: 46vmin; height: 46vmin; left: -8vmin; top: -6vmin; background: #6d7cff; }
+      .wc__orb--b { width: 38vmin; height: 38vmin; right: -6vmin; bottom: -8vmin; background: #38d9c4; animation-delay: -6s; }
+      .wc[data-tone="sunset"] .wc__orb--a { background: #ff8a5b; } .wc[data-tone="sunset"] .wc__orb--b { background: #ff5f8f; }
+      .wc[data-tone="mono"] .wc__orb--a { background: #9aa3ad; } .wc[data-tone="mono"] .wc__orb--b { background: #5f6873; }
+      .wc.is-paused .wc__orb { animation-play-state: paused; }
+      @keyframes wc-float { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(6vmin,4vmin,0) scale(1.15); } }
+      .wc__grid { position: absolute; inset: 0; pointer-events: none; opacity: .35;
+                  background-image: linear-gradient(color-mix(in srgb, var(--cx-fg) 5%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--cx-fg) 5%, transparent) 1px, transparent 1px);
+                  background-size: 44px 44px; mask-image: radial-gradient(70% 70% at 50% 50%, #000, transparent); }
+      .wc__inner { position: relative; text-align: center; padding: 24px; }
+      .wc__time { font: 600 clamp(48px, 11vw, 132px)/1 var(--cx-mono); letter-spacing: -.07em; font-variant-numeric: tabular-nums; }
+      .wc__sec { font-size: .34em; opacity: .55; letter-spacing: -.02em; }
+      .wc__date { margin-top: 10px; font-size: clamp(11px, 1.4vw, 15px); letter-spacing: .16em; color: var(--cx-muted-fg); text-transform: uppercase; }
+      .wc__quote { margin: 22px auto 0; max-width: 520px; font-size: clamp(11px, 1.3vw, 14px); color: var(--cx-muted-fg); }
+      .wc__pills { display: flex; justify-content: center; flex-wrap: wrap; gap: 7px; margin-top: 22px; }
+      .wc__footer { position: absolute; left: 18px; right: 18px; bottom: 14px; display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; }
+      .wc__brand { font: 500 10px/1.6 var(--cx-mono); color: var(--cx-muted-fg); letter-spacing: .04em; }
+      .wc-log { width: min(420px, 42vw); height: 74px; overflow: hidden; font: 9.5px/1.55 var(--cx-mono); color: var(--cx-muted-fg); opacity: .72; text-align: right; }
+      .wc-log .cx-log__line { display: block; }
+      .wc__actions { position: absolute; top: 14px; right: 14px; display: flex; gap: 6px; }
+      @media (max-width: 620px) { .wc-log { display: none; } }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app" style="height: 100vh">
+      <main class="cx-main cx-main--flush" style="overflow: hidden">
+        <div class="wc" id="wc" data-tone="aurora">
+          <div class="wc__grid"></div>
+          <div class="wc__orb wc__orb--a"></div>
+          <div class="wc__orb wc__orb--b"></div>
+          <div class="cx-banner" id="cx-banner" style="position: absolute; top: 12px; left: 14px; max-width: 340px; z-index: 3">当前不在 CogX 运行时中：界面可预览，window.cogx 相关能力不可用。</div>
+          <div class="wc__actions">
+            <button class="cx-btn" id="wc-notify">报时通知</button>
+            <button class="cx-btn" id="wc-refresh">刷新文案</button>
+          </div>
+          <div class="wc__inner">
+            <div class="wc__time" id="wc-time">--:--<span class="wc__sec" id="wc-sec">:--</span></div>
+            <div class="wc__date" id="wc-date">—</div>
+            <div class="wc__quote" id="wc-quote">正在读取本地文案…</div>
+            <div class="wc__pills">
+              <span class="cx-badge cx-badge--ok" id="wc-host">cogx.timer.every · 1s</span>
+              <span class="cx-badge cx-badge--info" id="wc-mode">dock</span>
+              <span class="cx-badge" id="wc-ticks">0 ticks</span>
+              <span class="cx-badge" id="wc-starts">启动 0 次</span>
+            </div>
+          </div>
+          <div class="wc__footer">
+            <div class="wc__brand">COGX · WALLPAPER SAMPLE 08<br />100vw / 100vh · no scroll · visibility-change aware</div>
+            <pre class="wc-log cx-log" id="cx-log"></pre>
+          </div>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        var ticks = 0, timerId = null, visible = true, quotes = [];
+        function pad(n) { return String(n).padStart(2, "0"); }
+        function paint() {
+          var d = new Date(), cfg = (api && api.config) || {};
+          CxDemo.el("wc-time").firstChild.nodeValue = pad(d.getHours()) + ":" + pad(d.getMinutes());
+          CxDemo.el("wc-sec").textContent = cfg.showSeconds === false ? "" : ":" + pad(d.getSeconds());
+          CxDemo.el("wc-date").textContent = d.getFullYear() + " / " + pad(d.getMonth() + 1) + " / " + pad(d.getDate()) + " · " +
+            ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][d.getDay()];
+          CxDemo.el("wc-ticks").textContent = ticks + " ticks";
+        }
+        function tone() {
+          var cfg = (api && api.config) || {};
+          CxDemo.el("wc").setAttribute("data-tone", cfg.tone || "aurora");
+        }
+        async function loadQuotes() {
+          if (!api) { CxDemo.el("wc-quote").textContent = "本地 fetch 示例：./assets/quotes.json（在 CogX 中可读）"; return; }
+          var r = await api.fetch({ url: "./assets/quotes.json" });
+          if (!r.ok) throw new Error("quotes.json status " + r.status);
+          quotes = await r.json();
+          CxDemo.el("wc-quote").textContent = quotes[new Date().getDate() % quotes.length];
+          CxDemo.log("cx-log", "本地 fetch 读取 " + quotes.length + " 条文案", "ok");
+        }
+        async function bootStorage() {
+          if (!api) return;
+          var text = "", n = 0;
+          try { text = (await api.storage.read({ path: "wallpaper/starts" })).content; n = Number(text) || 0; }
+          catch (e) { if (e.code !== "NOT_FOUND") throw e; }
+          n += 1;
+          await api.storage.write({ path: "wallpaper/starts", content: String(n) });
+          CxDemo.el("wc-starts").textContent = "启动 " + n + " 次";
+          CxDemo.log("cx-log", "storage 记录启动次数 = " + n, "ok");
+        }
+        async function startTimer() {
+          if (!api || timerId !== null) return;
+          var t = await api.timer.every({ ms: 1000, handler: function (ctx) {
+            ticks += 1; paint();
+            if (ctx && ctx.missed) CxDemo.log("cx-log", "宿主计时 missed=" + ctx.missed, "warn");
+          } });
+          timerId = t.id;
+          CxDemo.log("cx-log", "宿主定时器已启动 id=" + t.id, "ok");
+        }
+        paint(); tone();
+        var localTick = window.setInterval(paint, 1000);
+        CxDemo.bindAll({
+          "wc-notify": function () {
+            if (!api) return;
+            return api.notify({ title: "壁纸时钟", body: "现在是 " + new Date().toLocaleTimeString(), data: { ticks: ticks } });
+          },
+          "wc-refresh": function () { CxDemo.el("wc-quote").textContent = quotes.length ? quotes[(ticks + 1) % quotes.length] : "—"; loadQuotes(); }
+        });
+        if (api) {
+          CxDemo.el("wc-mode").textContent = api.instance.mode;
+          loadQuotes().catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+          bootStorage().catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+          startTimer().catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+          var off = api.shortcuts.on("clock-notify", function () {
+            CxDemo.log("cx-log", "全局报时事件触发", "info");
+            api.notify({ title: "壁纸时钟", body: "快捷键报时 " + new Date().toLocaleTimeString(), data: { from: "shortcut" } }).catch(function () {});
+          });
+          window.addEventListener("beforeunload", function () {
+            off(); window.clearInterval(localTick);
+            if (timerId !== null) api.timer.clear({ id: timerId }).catch(function () {});
+          });
+          CxDemo.watchHost("cx-log", function (p) {
+            if (p.event === "visibility-change") {
+              visible = Boolean(p.data && p.data.visible);
+              CxDemo.el("wc").classList.toggle("is-paused", !visible);
+              CxDemo.el("wc-host").textContent = visible ? "cogx.timer.every · 1s" : "已隐藏 · 暂停动画";
+            }
+            if (p.event === "config-change") { paint(); tone(); }
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 240">
+  <defs>
+    <radialGradient id="a" cx="50%" cy="50%" r="50%"><stop stop-color="#b6ff3c" stop-opacity=".20"/><stop offset="1" stop-color="#b6ff3c" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b" cx="50%" cy="50%" r="50%"><stop stop-color="#34f0d0" stop-opacity=".16"/><stop offset="1" stop-color="#34f0d0" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#34f0d0" stroke-opacity=".12" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="420" height="240" fill="url(#grid)"/>
+  <ellipse cx="280" cy="40" rx="220" ry="130" fill="url(#a)"/>
+  <ellipse cx="390" cy="170" rx="150" ry="110" fill="url(#b)"/>
+</svg>

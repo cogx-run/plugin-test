@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weblet 搜索条 · 顶部工具条注入</title>
+    <meta name="description" content="Weblet 轻量注入形态：远程搜索页顶部悬浮工具条、本地热词、storage 记录与 openExternal 外跳" />
+    <link rel="icon" href="./icon.png" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "Weblet 搜索条 · Topbar",
+        "description": "把 Bing 包成网页小窗，注入顶部悬浮工具条；演示本地热词、config、storage 最近搜索、openUrl 与 openExternal 名单",
+        "version": "1.0.0",
+        "keywords": ["demo", "weblet", "search", "toolbar", "openExternal"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "solo",
+        "navbar": true,
+        "solo": {
+          "width": 1120,
+          "height": 760,
+          "titlebar": true,
+          "resizable": true
+        },
+        "weblet": {
+          "url": "https://www.bing.com/",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 CogXWeblet/1.0",
+          "openExternal": ["*.microsoft.com", "*.example.com"]
+        },
+        "shortcuts": [
+          { "id": "weblet-search-focus", "title": "Weblet 搜索条：聚焦输入框", "scope": "global", "default": "Ctrl+Alt+F" }
+        ],
+        "config": {
+          "group": {
+            "type": "string",
+            "title": "默认热词分组",
+            "enum": ["frontend", "cogx", "rust"],
+            "default": "frontend"
+          },
+          "maxTopics": { "type": "integer", "title": "热词数量", "default": 5, "minimum": 2, "maximum": 8 },
+          "keepHistory": { "type": "boolean", "title": "保存最近搜索", "default": true }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # Weblet 搜索条
+
+      **注入形态：顶部悬浮工具条**。宿主把本地 `index.html` 的 `<body>` 放进远程页面的 `[data-cogx-weblet-content]` 容器，`<style>` 注入 `<head>`，脚本按顺序执行；本例只注入一条轻量的 topbar，不改动站点原有布局。
+
+      - **站点**：`weblet.url = https://www.bing.com/`；自定义 `userAgent` 带上 `CogXWeblet/1.0`，可在 HUD 里用 `navigator.userAgent` 验证
+      - **外跳**：`openExternal` 写 `*.microsoft.com` 与 `*.example.com`（只匹配子域，忽略大小写与端口），命中才交系统浏览器；站内 `http(s)` 导航留在窗口内
+      - **本地读取**：`cogx.fetch("./assets/topics.json")` 以 `index.html` 虚拟根为基准，返回带 `content-type` / `content-length` 的 Response 风格对象
+      - **持久化**：`cogx.storage` 保存最近 6 次搜索；`cogx.config` 决定热词分组、数量与是否记录历史
+      - **事件**：`shortcuts.on` 注册全局事件聚焦输入框；`cogx.on({ event: "config-change" })` 接收配置热更新
+      - **主题**：样式只用带 `--cogx-` 前缀的公开变量（`--cogx-card`、`--cogx-radius-lg`、`--cogx-font-sans`、`--cogx-spacing-*`），随主题切换热更新
+      - 仅 Solo、强制系统标题栏与不透明、不支持壁纸，`cogx.window` 抛 `NOT_SUPPORTED`
+    </script>
+    <style>
+      /* 顶部工具条注入：类名带 wbs- 前缀，避免与远程站点冲突 */
+      .wbs-bar {
+        position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+        z-index: 2147483000; display: flex; align-items: center; gap: 8px;
+        max-width: calc(100vw - 24px); padding: 6px 8px 6px 6px;
+        border: 1px solid var(--cogx-border, #dfe2e7);
+        border-radius: var(--cogx-radius-lg, 12px);
+        background: color-mix(in srgb, var(--cogx-card, #fff) 94%, transparent);
+        color: var(--cogx-card-foreground, #16181c);
+        font: var(--cogx-font-weight-normal, 400) var(--cogx-font-size-xs, 12px)/1.4 var(--cogx-font-sans, system-ui, sans-serif);
+        box-shadow: 0 12px 34px rgba(0, 0, 0, .18);
+        backdrop-filter: blur(14px);
+      }
+      .wbs-bar__mark {
+        flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+        border-radius: var(--cogx-radius-md, 9px);
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff);
+        font: var(--cogx-font-weight-semibold, 600) 10px/1 var(--cogx-font-mono, monospace);
+      }
+      .wbs-bar__input {
+        flex: 1 1 180px; min-width: 110px; padding: 6px 10px;
+        border: 1px solid var(--cogx-input, #dfe2e7); border-radius: var(--cogx-radius-md, 9px);
+        background: var(--cogx-background, #fff); color: inherit; outline: none;
+        font: inherit; font-family: var(--cogx-font-sans, system-ui, sans-serif);
+      }
+      .wbs-bar__input:focus { border-color: var(--cogx-ring, #888); }
+      .wbs-bar button.wbs-btn {
+        flex: none; border: 1px solid var(--cogx-border, #dfe2e7);
+        border-radius: var(--cogx-radius-sm, 7px);
+        background: var(--cogx-background, #fff); color: inherit;
+        padding: 5px 9px; font: inherit; cursor: pointer; white-space: nowrap;
+      }
+      .wbs-bar button.wbs-btn:hover { background: var(--cogx-accent, #eef0f3); }
+      .wbs-bar button.wbs-btn--primary {
+        background: var(--cogx-primary, #2a2f38); color: var(--cogx-primary-foreground, #fff); border-color: transparent;
+        font-weight: var(--cogx-font-weight-medium, 500);
+      }
+      .wbs-bar__chips { display: flex; gap: 5px; flex: 0 1 auto; overflow: hidden; }
+      .wbs-chip {
+        border: 1px solid var(--cogx-border, #dfe2e7); border-radius: 999px;
+        background: var(--cogx-muted, #f2f3f5); color: var(--cogx-muted-foreground, #666);
+        padding: 4px 9px; font-size: var(--cogx-font-size-2xs, 11px); cursor: pointer; white-space: nowrap;
+      }
+      .wbs-chip:hover { color: var(--cogx-accent-foreground, #222); border-color: var(--cogx-ring, #888); }
+      .wbs-bar__log {
+        position: fixed; top: 62px; left: 50%; transform: translateX(-50%);
+        z-index: 2147483000; width: min(560px, calc(100vw - 24px));
+        border: 1px solid var(--cogx-border, #dfe2e7); border-radius: var(--cogx-radius-lg, 12px);
+        background: var(--cogx-card, #fff); color: var(--cogx-card-foreground, #16181c);
+        box-shadow: 0 12px 34px rgba(0, 0, 0, .18);
+        font: 10.5px/1.6 var(--cogx-font-mono, monospace);
+      }
+      .wbs-bar__log[hidden] { display: none; }
+      .wbs-bar__log pre {
+        margin: 0; padding: 10px 12px; max-height: 150px; overflow: auto;
+        white-space: pre-wrap; word-break: break-all;
+      }
+      .wbs-bar__foot {
+        padding: 6px 12px; border-top: 1px solid var(--cogx-border, #dfe2e7);
+        color: var(--cogx-muted-foreground, #777); font-size: var(--cogx-font-size-2xs, 11px);
+      }
+      .wbs-bar.is-collapsed .wbs-bar__input,
+      .wbs-bar.is-collapsed .wbs-bar__chips,
+      .wbs-bar.is-collapsed .wbs-btn:not(.wbs-btn--toggle) { display: none; }
+    </style>
+  </head>
+  <body>
+    <!-- body 内容被宿主注入远程页面的 [data-cogx-weblet-content] 容器 -->
+    <div class="wbs-bar" id="wbs-bar">
+      <span class="wbs-bar__mark">11</span>
+      <div class="wbs-bar__chips" id="wbs-chips"></div>
+      <input class="wbs-bar__input" id="wbs-input" placeholder="在窗口内搜索…" />
+      <button class="wbs-btn wbs-btn--primary" id="wbs-go">站内导航</button>
+      <button class="wbs-btn" id="wbs-external">openUrl 外跳</button>
+      <button class="wbs-btn" id="wbs-history">最近搜索</button>
+      <button class="wbs-btn" id="wbs-log-toggle">日志</button>
+      <button class="wbs-btn wbs-btn--toggle" id="wbs-fold" title="折叠 / 展开">−</button>
+    </div>
+    <div class="wbs-bar__log" id="wbs-log" hidden>
+      <pre id="wbs-out">等待操作…</pre>
+      <div class="wbs-bar__foot">--cogx-* 变量 · local fetch · storage · config-change · global shortcut</div>
+    </div>
+    <script>
+      (function () {
+        "use strict";
+        var api = window.cogx || null;
+        var out = document.getElementById("wbs-out"), bar = document.getElementById("wbs-bar");
+        var lines = [];
+        function log(text) {
+          lines.unshift("[" + new Date().toLocaleTimeString() + "] " + text);
+          lines.length = Math.min(lines.length, 16);
+          out.textContent = lines.join("\n");
+        }
+        function err(e) { return e && e.code ? e.code + " · " + (e.message || "") : String(e); }
+        function cfg() { return (api && api.config) || {}; }
+        var history = [];
+
+        document.getElementById("wbs-fold").addEventListener("click", function () {
+          bar.classList.toggle("is-collapsed");
+          this.textContent = bar.classList.contains("is-collapsed") ? "+" : "−";
+        });
+        document.getElementById("wbs-log-toggle").addEventListener("click", function () {
+          var box = document.getElementById("wbs-log"); box.hidden = !box.hidden;
+        });
+        log("注入完成 · " + (api ? api.instance.pluginId : "浏览器预览") + " · UA=" + navigator.userAgent.slice(-28));
+
+        function chips(topics) {
+          var box = document.getElementById("wbs-chips"); box.textContent = "";
+          var limit = Number(cfg().maxTopics || 5);
+          topics.slice(0, limit).forEach(function (t) {
+            var b = document.createElement("button"); b.className = "wbs-chip"; b.textContent = t;
+            b.addEventListener("click", function () { document.getElementById("wbs-input").value = t; go(false); });
+            box.appendChild(b);
+          });
+        }
+        function go(external) {
+          var q = document.getElementById("wbs-input").value.trim();
+          if (!q) { log("请输入关键词"); return; }
+          var url = "https://www.bing.com/search?q=" + encodeURIComponent(q);
+          history.unshift(q); history = history.slice(0, 6);
+          if (api && cfg().keepHistory !== false) {
+            api.storage.write({ path: "weblet-search/history", content: history.join("\n") }).catch(function (e) { log(err(e)); });
+          }
+          if (external || !api) {
+            if (!api) { log("预览模式：仅记录 " + q); return; }
+            api.openUrl({ url: url }).then(function () { log("openUrl → 系统浏览器：" + q); })
+              .catch(function (e) { log(err(e)); });
+          } else {
+            location.href = url;
+            log("站内导航（留在窗口内）：" + q);
+          }
+        }
+        document.getElementById("wbs-go").addEventListener("click", function () { go(false); });
+        document.getElementById("wbs-external").addEventListener("click", function () { go(true); });
+        document.getElementById("wbs-input").addEventListener("keydown", function (e) { if (e.key === "Enter") go(false); });
+        document.getElementById("wbs-history").addEventListener("click", function () {
+          log("最近搜索：" + (history.length ? history.join(" / ") : "（暂无）"));
+        });
+
+        if (api) {
+          api.fetch({ url: "./assets/topics.json" }).then(async function (r) {
+            var data = await r.json();
+            log("本地 fetch status=" + r.status + " · content-type=" + (r.headers && r.headers["content-type"] || "—"));
+            chips(data[cfg().group || "frontend"] || data.frontend);
+          }).catch(function (e) { log("本地 fetch 失败：" + err(e)); });
+          api.storage.read({ path: "weblet-search/history" }).then(function (r) {
+            if (r.content) { history = r.content.split("\n").filter(Boolean); log("storage 恢复 " + history.length + " 条历史"); }
+          }).catch(function () {});
+          api.on({ event: "config-change", handler: function (p) {
+            log("config-change：" + (p.data && p.data.changes || []).join(","));
+            api.fetch({ url: "./assets/topics.json" }).then(async function (r) {
+              var data = await r.json(); chips(data[cfg().group || "frontend"] || data.frontend);
+            }).catch(function () {});
+          } }).catch(function (e) { log(err(e)); });
+          api.shortcuts.on("weblet-search-focus", function () {
+            document.getElementById("wbs-input").focus(); log("全局事件 weblet-search-focus 已聚焦输入框");
+          });
+          api.window.getState().then(function () { log("意外成功：Weblet 不应支持 window"); })
+            .catch(function (e) { log("window.getState 按预期拒绝：" + err(e)); });
+        }
+      })();
+    </script>
+  </body>
+</html>

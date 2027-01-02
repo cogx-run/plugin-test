@@ -1,0 +1,10 @@
+/* navbar.css · 导航栏 Shadow DOM 内，可用 common 变量 */
+[data-cogx-navbar-capsule] {
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--foreground) 12%, transparent);
+  backdrop-filter: blur(8px);
+}
+[data-cogx-navbar-address] { color: var(--foreground); font-family: var(--font-mono); }
+[data-cogx-navbar-capsule]:hover { border-color: var(--ring); }

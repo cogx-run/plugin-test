@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>事件总线 · on / emit / off</title>
+    <meta name="description" content="自定义事件、定向发送、ArrayBuffer、宿主保留事件与跨插件通信发起端" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "事件总线 · on / emit / off",
+        "description": "自定义事件订阅与广播、targets 定向、ArrayBuffer 数据、宿主保留事件拒绝，以及跨插件通信发起端",
+        "version": "1.0.0",
+        "keywords": ["demo", "events", "emit", "binary", "host-events"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "bus-broadcast", "title": "事件总线：广播一次", "scope": "global", "default": "Ctrl+Alt+B" },
+          { "id": "bus-ping", "title": "事件总线：定向 ping", "scope": "plugin", "default": "Ctrl+Alt+P" }
+        ],
+        "config": {
+          "peer": { "type": "string", "title": "通信对端", "default": "comm-link" }
+        }
+      }
+    </script>
+    <script id="cogx-readme" type="text/markdown">
+      # 事件总线
+
+      自定义事件可收可发，宿主保留事件只可 `on`；`_cogx_` 前缀既不能 emit 也不能 on。
+
+      - 订阅 `bus-json`、`bus-bin`、`comm-pong`、`comm-peer-ready`，展示 `sender` 与 `data`，二进制数据显示为字节序列
+      - `cogx.emit` 广播 JSON 与 `ArrayBuffer`；`targets` 定向发送给 `comm-link`
+      - 对端收到 `comm-ping` 后按 `sender` 回复 `comm-pong`，形成完整跨插件链路
+      - 验证 `visibility-change` 等宿主事件不可 emit、`_cogx_` 前缀被拒绝
+      - 订阅并展示 `visibility-change` / `config-change` / `instance-change` / `notify-click`
+      - `emit` 限流 100 次 / 1s；`cogx.off` 释放订阅 id
+    </script>
+    <script src="./assets/core.js"></script>
+    <style>
+      .bus-msg { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--cx-border) 60%, transparent); font-size: 11.5px; }
+      .bus-msg:last-child { border-bottom: none; }
+      .bus-msg__body { min-width: 0; flex: 1; }
+      .bus-msg__data { font-family: var(--cx-mono); font-size: 10.5px; color: var(--cx-muted-fg); word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">05</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">事件总线</div>
+          <div class="cx-header__sub">cogx.on / off / emit · 宿主保留事件 · 定向通信</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--warn" id="bus-sub-state">未订阅</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，事件 API 不可用。</div>
+
+        <div class="cx-section">
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title">订阅管理</div>
+              <p class="cx-card__desc">一次可订阅多个事件；<span class="cx-mono">cogx.on</span> 返回订阅 id，用 <span class="cx-mono">cogx.off</span> 释放。</p>
+              <pre class="cx-code" style="max-height: 110px">bus-json, bus-bin, comm-pong, comm-peer-ready</pre>
+              <div class="cx-actions" style="margin-top: 10px">
+                <button class="cx-btn cx-btn--primary" id="bus-sub">订阅</button>
+                <button class="cx-btn" id="bus-unsub">取消订阅</button>
+                <button class="cx-btn" id="bus-wake">唤醒通信对端</button>
+              </div>
+              <div class="cx-card__foot">订阅 id：<span class="cx-mono" id="bus-sub-id">—</span></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">发送事件</div>
+              <label class="cx-field"><span>定向目标 targets（逗号分隔）</span><input class="cx-input" id="bus-target" value="comm-link" /></label>
+              <div class="cx-actions">
+                <button class="cx-btn" id="bus-json">广播 JSON</button>
+                <button class="cx-btn" id="bus-bin">广播 ArrayBuffer</button>
+                <button class="cx-btn cx-btn--primary" id="bus-ping">定向 comm-ping</button>
+                <button class="cx-btn cx-btn--danger" id="bus-reserved">emit 保留事件</button>
+                <button class="cx-btn cx-btn--danger" id="bus-prefix">emit _cogx_ 前缀</button>
+              </div>
+              <div class="cx-card__foot">对端 <span class="cx-mono">comm-link</span> 会回复 <span class="cx-mono">comm-pong</span>。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">收到的消息</span><span class="cx-section__hint">最近 30 条 · sender / event / data</span><button class="cx-btn" id="bus-clear-msg" style="margin-left: auto">清空</button></div>
+          <div class="cx-card cx-card--flat" id="bus-messages" style="max-height: 220px; overflow: auto"><div class="cx-empty">等待事件…</div></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">宿主保留事件</span><span class="cx-section__hint">只可 on，不可 emit</span></div>
+          <div class="cx-card cx-card--flat">
+            <table class="cx-table">
+              <thead><tr><th>event</th><th>data</th><th>本页行为</th></tr></thead>
+              <tbody>
+                <tr><td class="cx-mono">visibility-change</td><td class="cx-mono">data.visible</td><td>记录页面可见性，隐藏时提示暂停循环</td></tr>
+                <tr><td class="cx-mono">config-change</td><td class="cx-mono">data.changes</td><td>刷新对端名称与状态</td></tr>
+                <tr><td class="cx-mono">instance-change</td><td class="cx-mono">language / auth</td><td>记录语言与授权变化</td></tr>
+                <tr><td class="cx-mono">notify-click</td><td class="cx-mono">notify 原始 data</td><td>在日志中回显点击内容</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">事件日志</span>
+            <span class="cx-section__hint">宿主推送与调用记录</span>
+            <button class="cx-btn" id="log-clear" style="margin-left: auto">清空</button>
+          </div>
+          <pre class="cx-log" id="cx-log"></pre>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        var EVENTS = ["bus-json", "bus-bin", "comm-pong", "comm-peer-ready"];
+        var subId = null, received = 0;
+        var messages = CxDemo.el("bus-messages");
+
+        function peer() { return (api && api.config && api.config.peer) || CxDemo.el("bus-target").value.split(",")[0].trim() || "comm-link"; }
+        function push(p) {
+          received += 1;
+          if (messages.querySelector(".cx-empty")) messages.textContent = "";
+          var row = document.createElement("div"); row.className = "bus-msg";
+          var badge = document.createElement("span");
+          badge.className = "cx-badge " + (p.data instanceof ArrayBuffer ? "cx-badge--warn" : "cx-badge--info");
+          badge.textContent = p.data instanceof ArrayBuffer ? "BIN" : "JSON";
+          var body = document.createElement("div"); body.className = "bus-msg__body";
+          var head = document.createElement("div");
+          head.innerHTML = '<span class="cx-mono">' + p.event + '</span> <span class="cx-small cx-muted">← ' + p.sender + "</span>";
+          var data = document.createElement("div"); data.className = "bus-msg__data";
+          data.textContent = p.data instanceof ArrayBuffer
+            ? Array.from(new Uint8Array(p.data)).join(", ")
+            : JSON.stringify(p.data === undefined ? null : p.data);
+          var time = document.createElement("span"); time.className = "cx-small cx-muted";
+          time.textContent = new Date().toLocaleTimeString();
+          body.append(head, data); row.append(badge, body, time);
+          messages.insertBefore(row, messages.firstChild);
+          while (messages.children.length > 30) messages.removeChild(messages.lastChild);
+          CxDemo.log("cx-log", "收到 " + p.event + " ← " + p.sender, "ok");
+        }
+        function setSub(text, kind) { CxDemo.badge("bus-sub-state", text, kind); }
+
+        function subscribe() {
+          if (!api || subId !== null) return;
+          api.on({ event: EVENTS, handler: push }).then(function (sub) {
+            subId = sub.id; CxDemo.el("bus-sub-id").textContent = String(subId);
+            setSub("已订阅 " + EVENTS.length + " 个", "ok");
+            CxDemo.log("cx-log", "订阅成功 id=" + subId, "ok");
+          }).catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+        }
+        function unsubscribe() {
+          if (!api || subId === null) return;
+          var id = subId; subId = null;
+          api.off({ id: id }).then(function () {
+            CxDemo.el("bus-sub-id").textContent = "—"; setSub("未订阅", "warn");
+            CxDemo.log("cx-log", "已取消订阅 id=" + id, "warn");
+          }).catch(function (e) { CxDemo.log("cx-log", CxDemo.errText(e), "err"); });
+        }
+        async function emitDirect(event, data) {
+          var raw = CxDemo.el("bus-target").value;
+          var targets = raw.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+          var r = await api.emit({ event: event, data: data, targets: targets });
+          CxDemo.log("cx-log", "定向 " + event + " → " + targets.join(", "), "ok");
+          return r;
+        }
+
+        CxDemo.bindAll({
+          "bus-sub": subscribe,
+          "bus-unsub": unsubscribe,
+          "bus-wake": function () { return api.plugin.run({ target: "comm-link" }).then(function () { CxDemo.log("cx-log", "已唤醒 comm-link", "ok"); }); },
+          "bus-json": function () { return api.emit({ event: "bus-json", data: { text: "来自事件总线", at: Date.now() } }); },
+          "bus-bin": function () { return api.emit({ event: "bus-bin", data: new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253]).buffer }); },
+          "bus-ping": function () { return emitDirect("comm-ping", { from: api.instance.pluginId, at: Date.now() }); },
+          "bus-prefix": function () { return api.emit({ event: "_cogx_internal", data: {} }); },
+          "bus-clear-msg": function () { messages.innerHTML = '<div class="cx-empty">等待事件…</div>'; },
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+        CxDemo.bind("bus-reserved", function () { return api.emit({ event: "visibility-change", data: { visible: true } }); });
+
+        if (api) {
+          subscribe();
+          var offPing = api.shortcuts.on("bus-ping", function () { CxDemo.log("cx-log", "局部快捷键触发定向 ping", "info"); emitDirect("comm-ping", { from: "shortcut" }).catch(function () {}); });
+          var offGlobal = api.shortcuts.on("bus-broadcast", function () { CxDemo.log("cx-log", "全局快捷键触发广播", "info"); api.emit({ event: "bus-json", data: { from: "global-shortcut" } }).catch(function () {}); });
+          window.addEventListener("beforeunload", function () { offPing(); offGlobal(); unsubscribe(); });
+          CxDemo.watchHost("cx-log", function (p) {
+            if (p.event === "visibility-change") CxDemo.log("cx-log", "页面可见性 = " + (p.data && p.data.visible), "info");
+            if (p.event === "notify-click") CxDemo.log("cx-log", "通知卡被点击 · data=" + JSON.stringify(p.data), "info");
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

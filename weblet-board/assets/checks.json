@@ -1,0 +1,10 @@
+{
+  "groups": {
+    "形态": ["仅 Solo", "强制系统标题栏", "不透明", "不支持壁纸", "导航栏默认开启"],
+    "注入": ["body 进 [data-cogx-weblet-content]", "style 进 head", "脚本按顺序执行", "本地资源内联 data URL", "cogx.fetch('./...') 虚拟根"],
+    "主题": ["完整 cogx-base.css", "变量加 --cogx- 前缀", "导航栏 Shadow DOM 热更新", "滚动条 / 选区随主题变化", ".cogx-* 公开工具类"],
+    "API": ["window.cogx 可用", "cogx.window 抛 NOT_SUPPORTED", "emit / on 跨插件", "storage 隔离", "notify / confirm / openUrl"],
+    "导航": ["http(s) 导航留在窗口内", "openExternal 命中交系统浏览器", "通配只匹配子域", "忽略大小写与端口", "站点数据按工作区 + 插件隔离"]
+  },
+  "note": "Weblet 自检清单，由 cogx.fetch 本地读取"
+}

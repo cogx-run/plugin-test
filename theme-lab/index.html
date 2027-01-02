@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>主题检视台 · 全变量尺规</title>
+    <meta name="description" content="采样 theme.md 全部公开变量并可视化圆角 / 字号 / 行高 / 字重 / 字体栈 / 间距 / 窗口外壳令牌，附带 Canvas / Worker / WebGPU 能力检测" />
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/ui.css" />
+    <script id="cogx-meta" type="application/json">
+      {
+        "title": "主题检视台 · Theme Lab",
+        "description": "一般插件页面加载 common + plugin 样式并随主题热更新；把 theme.md 全部公开变量做成可视化尺规与差异对比",
+        "version": "2.0.0",
+        "keywords": ["demo", "theme", "variables", "radius", "spacing", "canvas", "worker", "webgpu"],
+        "author": "CogX Samples",
+        "icon": "./icon.png",
+        "defaultMode": "dock",
+        "navbar": false,
+        "shortcuts": [
+          { "id": "theme-resample", "title": "主题检视台：重新采样", "scope": "plugin", "default": "Ctrl+Alt+D" }
+        ],
+        "config": {
+          "group": {
+            "type": "string",
+            "title": "默认展开明细分组",
+            "enum": ["圆角", "字体字号", "间距", "窗口外壳", "颜色", "图表与侧栏"],
+            "default": "圆角"
+          }
+        }
+      }
+    </script>
+    <!-- 形式 B：HTML 说明书，用主题公开变量画一把「迷你尺规」，验证 CSS 变量穿透 Shadow DOM -->
+    <template id="cogx-readme">
+      <style>
+        .tl-doc { font: var(--font-size-sm, 13px)/1.75 var(--font-sans, system-ui), sans-serif; color: var(--foreground, #222); }
+        .tl-doc h3 { margin: 0 0 var(--spacing-sm, 8px); font-size: var(--font-size-xl, 18px); font-weight: var(--font-weight-semibold, 600); }
+        .tl-doc p { margin: 0 0 var(--spacing-sm, 8px); }
+        .tl-doc code { font-family: var(--font-mono, monospace); background: var(--muted, #eee); border-radius: var(--radius-sm, 4px); padding: 1px 4px; font-size: var(--font-size-xs, 12px); }
+        .tl-doc .tl-box { padding: var(--spacing-md, 12px); border: 1px solid var(--border, #ddd); border-radius: var(--radius-lg, 12px); margin: var(--spacing-md, 12px) 0; }
+        .tl-doc .tl-row { display: flex; flex-wrap: wrap; gap: var(--spacing-sm, 8px); align-items: flex-end; margin-top: var(--spacing-sm, 8px); }
+        .tl-doc .tl-chip { width: 40px; height: 40px; background: var(--primary, #4f46e5); display: flex; align-items: center; justify-content: center; color: var(--primary-foreground, #fff); font-size: var(--font-size-xs, 10px); font-family: var(--font-mono, monospace); }
+        .tl-doc .tl-chip:nth-child(1) { border-radius: var(--radius-sm, 4px); }
+        .tl-doc .tl-chip:nth-child(2) { border-radius: var(--radius-md, 8px); }
+        .tl-doc .tl-chip:nth-child(3) { border-radius: var(--radius-lg, 12px); }
+        .tl-doc .tl-chip:nth-child(4) { border-radius: var(--radius-2xl, 20px); }
+        .tl-doc .tl-chip:nth-child(5) { border-radius: var(--radius-4xl, 32px); }
+        .tl-doc .tl-bars { display: flex; flex-direction: column; gap: 4px; margin-top: var(--spacing-sm, 8px); }
+        .tl-doc .tl-bars i { display: block; height: 8px; background: var(--chart-2, #38bdf8); border-radius: var(--radius-sm, 4px); }
+        .tl-doc .tl-bars i:nth-child(1) { width: var(--spacing-xs, 4px); }
+        .tl-doc .tl-bars i:nth-child(2) { width: var(--spacing-sm, 8px); }
+        .tl-doc .tl-bars i:nth-child(3) { width: var(--spacing-md, 12px); }
+        .tl-doc .tl-bars i:nth-child(4) { width: var(--spacing-lg, 16px); }
+        .tl-doc .tl-bars i:nth-child(5) { width: var(--spacing-xl, 24px); }
+        .tl-doc .tl-type { font-size: var(--font-size-lg, 16px); font-weight: var(--font-weight-medium, 500); }
+        .tl-doc .tl-mono { font-family: var(--font-mono, monospace); color: var(--muted-foreground, #666); }
+      </style>
+      <div class="tl-doc">
+        <h3>主题检视台 · 说明书里的迷你尺规</h3>
+        <p>本页说明书用 <code>&lt;template id="cogx-readme"&gt;</code> 写成 HTML，并且 <strong>刻意只用主题公开变量</strong> 来排版。控制中心把清理后的内容放进 Shadow DOM，但 CSS 自定义属性会穿透 Shadow DOM 继承宿主主题——所以切换主题后重新打开本说明书，下面这些圆角、间距、字号、字重和色块都会跟着变。这是「变量穿透隔离边界」的直接证明。</p>
+
+        <div class="tl-box">
+          <strong>圆角尺</strong> <span class="tl-mono">--radius-sm → --radius-4xl</span>
+          <div class="tl-row"><span class="tl-chip">sm</span><span class="tl-chip">md</span><span class="tl-chip">lg</span><span class="tl-chip">2xl</span><span class="tl-chip">4xl</span></div>
+        </div>
+        <div class="tl-box">
+          <strong>间距尺</strong> <span class="tl-mono">--spacing-xs → --spacing-xl</span>
+          <div class="tl-bars"><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="tl-box">
+          <strong>字号 / 字重 / 字体栈</strong>
+          <p class="tl-type">Aa 中文 123 · <code>var(--font-size-lg)</code> + <code>var(--font-weight-medium)</code></p>
+          <p class="tl-mono">--font-mono · 0x1F 42 · --chart-2 用于间距条</p>
+        </div>
+
+        <p><strong>页面侧的全变量尺规：</strong>用 <code>getComputedStyle</code> 采样 <code>theme.md</code> 里的全部公开变量——8 级圆角、14 个字号/行高、3 级字重、9 级间距刻度、窗口外壳令牌、基础与表面色、图表 5 色、侧边栏 8 色，并把非颜色变量做成看得见的尺规。每次采样把快照写入 <code>cogx.storage</code>，与上次对比列出「哪些变量真的变了」。</p>
+        <p>配套主题 <code>aurora</code>（紧凑小圆角）/ <code>paper</code>（宽松大圆角）/ <code>neon-grid</code>（零圆角、放大字号与双倍间距）三档梯度；Weblet 侧用 <code>weblet-devtools</code> 采样 <code>--cogx-</code> 前缀版本。本地 <code>cogx.fetch("./assets/tokens.json")</code> 读取令牌分组定义，另有 Canvas 2D、Web Worker、WebGPU 探测与 requestAnimationFrame 示例。</p>
+      </div>
+    </template>
+    <script src="./assets/core.js"></script>
+    <style>
+      .tl-strip { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; min-height: 46px; padding: 10px;
+        border: 1px dashed var(--cx-border); border-radius: var(--cx-radius); background: var(--cx-muted); }
+      .tl-ruler { display: flex; align-items: flex-end; gap: 8px; overflow-x: auto; padding: 10px;
+        border: 1px dashed var(--cx-border); border-radius: var(--cx-radius); background: var(--cx-muted); }
+      .tl-box { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 5px;
+        background: var(--cx-primary); color: var(--cx-primary-fg); font: 9px/1 var(--cx-mono); }
+      .tl-bar { height: 14px; min-width: 2px; flex: none; background: var(--cx-ring); border-radius: 2px; }
+      .tl-label { display: inline-block; margin: 8px 8px 0 0; font: 9.5px/1.5 var(--cx-mono); color: var(--cx-muted-fg); }
+      .tl-type { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding: 10px;
+        border: 1px dashed var(--cx-border); border-radius: var(--cx-radius); background: var(--cx-muted); }
+      .tl-type span { white-space: nowrap; }
+      .tl-weight { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px; border: 1px dashed var(--cx-border);
+        border-radius: var(--cx-radius); background: var(--cx-muted); }
+      .tl-token { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0;
+        border-bottom: 1px solid color-mix(in srgb, var(--cx-border) 55%, transparent); font-size: 11px; }
+      .tl-token:last-child { border-bottom: none; }
+      .tl-token__name { font-family: var(--cx-mono); font-size: 10.5px; }
+      .tl-token__value { font-family: var(--cx-mono); font-size: 10.5px; color: var(--cx-muted-fg);
+        text-align: right; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tl-token__value.is-changed { color: var(--cx-ok); font-weight: 600; }
+      .tl-canvas { width: 100%; height: 96px; border: 1px solid var(--cx-border); border-radius: var(--cx-radius); display: block; }
+      .tl-chartbar { display: flex; height: 22px; border-radius: var(--cx-radius); overflow: hidden; border: 1px solid var(--cx-border); }
+      .tl-chartbar i { flex: 1; }
+      .tl-diff { margin: 10px 0 0; padding: 8px; min-height: 40px; max-height: 132px; overflow: auto;
+        border-radius: var(--cx-radius); background: var(--cx-muted); font: 10.5px/1.7 var(--cx-mono);
+        white-space: pre-wrap; word-break: break-all; }
+      .tl-group { margin-bottom: 14px; }
+      .tl-group__title { font-size: 11px; font-weight: 600; color: var(--cx-muted-fg); margin-bottom: 8px; }
+    </style>
+  </head>
+  <body>
+    <div class="cx-app">
+      <header class="cx-header">
+        <div class="cx-header__mark">10</div>
+        <div class="cx-header__text">
+          <div class="cx-header__title">主题检视台 · 全变量尺规</div>
+          <div class="cx-header__sub">圆角 / 字号 / 行高 / 字重 / 字体栈 / 间距 / 窗口令牌 · 主题差异对比</div>
+        </div>
+        <div class="cx-header__right"><span class="cx-badge cx-badge--info" id="tl-time">未采样</span></div>
+      </header>
+      <main class="cx-main">
+        <div class="cx-banner" id="cx-banner">当前不在 CogX 运行时中：界面可预览，cogx API 不可用；变量取 CSS 兜底值。</div>
+
+        <div class="cx-section">
+          <div class="cx-card">
+            <div class="cx-card__title">采样控制</div>
+            <p class="cx-card__desc">切换工作区主题后重新采样，比较 <span class="cx-mono">aurora</span> / <span class="cx-mono">paper</span> / <span class="cx-mono">neon-grid</span> 的变量梯度；三套主题在圆角、字号、间距、字重与窗口高度上都取了不同档位。</p>
+            <div class="cx-actions">
+              <button class="cx-btn cx-btn--primary" id="tl-sample">重新采样变量</button>
+              <button class="cx-btn" id="tl-diff-btn">查看主题差异</button>
+              <button class="cx-btn" id="tl-export">导出快照</button>
+              <button class="cx-btn" id="tl-tokens">读取 tokens.json</button>
+              <button class="cx-btn" id="tl-notify">采样完成通知</button>
+            </div>
+            <pre class="tl-diff" id="tl-diff">尚未比较；切换主题后点「重新采样变量」。</pre>
+            <div class="cx-card__foot" id="tl-last">尚未记录采样时间</div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">非颜色变量尺规</span><span class="cx-section__hint">用实际 var() 绘制，切换主题即可看出差异</span></div>
+          <div class="cx-grid cx-grid--2">
+            <div class="cx-card">
+              <div class="cx-card__title">圆角尺 · --radius*</div>
+              <div class="tl-strip" id="tl-radius"></div>
+              <div id="tl-radius-labels"></div>
+              <div class="cx-card__foot">方块圆角直接取各级变量；Aurora 小圆角 / Paper 大圆角 / Neon Grid 全直角。</div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">间距尺 · --spacing-*</div>
+              <div class="tl-ruler" id="tl-spacing"></div>
+              <div id="tl-spacing-labels"></div>
+              <div class="cx-card__foot">条宽取实际间距值，超出容器可横向滚动；Neon Grid 约为默认基调两倍。</div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">字号梯 · --font-size-* / --line-height-*</div>
+              <div class="tl-type" id="tl-type"></div>
+              <div class="cx-card__foot">Aa 中文 123 · 逐级使用对应字号与行高变量。</div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">字重与字体栈</div>
+              <div class="tl-weight" id="tl-weight"></div>
+              <div class="tl-type" id="tl-fonts" style="margin-top:8px"></div>
+              <div class="cx-card__foot">--font-weight-normal / medium / semibold · --font-sans / --font-mono。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">颜色令牌</span><span class="cx-section__hint">取自 computed style，随主题热更新</span></div>
+          <div class="cx-card cx-card--flat"><div class="cx-swatches" id="tl-colors"></div></div>
+          <div class="cx-grid cx-grid--2" style="margin-top:12px">
+            <div class="cx-card">
+              <div class="cx-card__title">图表 5 色 · --chart-*</div>
+              <div class="tl-chartbar" id="tl-chart"></div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">侧边栏 · --sidebar*</div>
+              <div class="tl-chartbar" id="tl-sidebar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">令牌明细</span><span class="cx-section__hint">绿色 = 较上次采样发生变化</span></div>
+          <div class="cx-grid cx-grid--2" id="tl-token-groups"></div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head"><span class="cx-section__title">Web 标准能力</span><span class="cx-section__hint">插件页就是普通 Web 页面</span></div>
+          <div class="cx-grid">
+            <div class="cx-card">
+              <div class="cx-card__title">Canvas 2D</div>
+              <canvas class="tl-canvas" id="tl-canvas"></canvas>
+              <div class="cx-card__foot">用公开变量作画，主题切换后重新采样即可换色。</div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">Web Worker 并发</div>
+              <p class="cx-card__desc">内联 Worker 分块统计素数，主线程同时跑 rAF 计数，验证计算不阻塞界面。</p>
+              <div class="cx-row"><span class="cx-stat" id="tl-primes">—</span><span class="cx-small cx-muted">rAF 帧数 <span id="tl-frames">0</span></span></div>
+              <div class="cx-actions" style="margin-top: 10px">
+                <button class="cx-btn cx-btn--primary" id="tl-worker">启动计算</button>
+                <button class="cx-btn" id="tl-worker-stop">终止 Worker</button>
+              </div>
+            </div>
+            <div class="cx-card">
+              <div class="cx-card__title">WebGPU / 环境探测</div>
+              <table class="cx-table"><tbody id="tl-caps"></tbody></table>
+              <div class="cx-card__foot" id="tl-gpu">尚未探测</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cx-section">
+          <div class="cx-section__head">
+            <span class="cx-section__title">事件日志</span>
+            <span class="cx-section__hint">宿主推送与调用记录</span>
+            <button class="cx-btn" id="log-clear" style="margin-left: auto">清空</button>
+          </div>
+          <pre class="cx-log" id="cx-log"></pre>
+        </div>
+      </main>
+    </div>
+    <script>
+      CxDemo.ready(function (api) {
+        var COLORS = ["--background", "--foreground", "--card", "--card-foreground", "--popover", "--popover-foreground",
+          "--primary", "--primary-foreground", "--secondary", "--secondary-foreground", "--muted", "--muted-foreground",
+          "--accent", "--accent-foreground", "--destructive", "--border", "--input", "--ring"];
+        var CHARTS = ["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5"];
+        var SIDEBAR = ["--sidebar", "--sidebar-foreground", "--sidebar-primary", "--sidebar-primary-foreground",
+          "--sidebar-accent", "--sidebar-accent-foreground", "--sidebar-border", "--sidebar-ring"];
+        var RADIUS = ["--radius", "--radius-sm", "--radius-md", "--radius-lg", "--radius-xl", "--radius-2xl", "--radius-3xl", "--radius-4xl"];
+        var SPACING = ["--spacing-2xs", "--spacing-xs", "--spacing-sm", "--spacing-md", "--spacing-lg", "--spacing-xl", "--spacing-2xl", "--spacing-3xl", "--spacing-4xl"];
+        var FONT_SIZES = ["--font-size-2xs", "--font-size-xs", "--font-size-sm", "--font-size-base", "--font-size-lg", "--font-size-xl", "--font-size-2xl"];
+        var GROUPS = {
+          "圆角": RADIUS,
+          "字体字号": ["--font-sans", "--font-mono", "--font-weight-normal", "--font-weight-medium", "--font-weight-semibold",
+            "--font-size-2xs", "--line-height-2xs", "--font-size-xs", "--line-height-xs", "--font-size-sm", "--line-height-sm",
+            "--font-size-base", "--line-height-base", "--font-size-lg", "--line-height-lg", "--font-size-xl", "--line-height-xl", "--font-size-2xl", "--line-height-2xl"],
+          "间距": SPACING,
+          "窗口外壳": ["--cogx-window-background", "--cogx-window-border", "--cogx-window-gradient", "--cogx-titlebar-background",
+            "--cogx-titlebar-gradient", "--cogx-surface-texture", "--cogx-titlebar-foreground", "--cogx-titlebar-border", "--cogx-titlebar-height"],
+          "颜色": COLORS,
+          "图表与侧栏": CHARTS.concat(SIDEBAR)
+        };
+        var ALL = [];
+        Object.keys(GROUPS).forEach(function (g) { GROUPS[g].forEach(function (n) { if (ALL.indexOf(n) < 0) ALL.push(n); }); });
+        var snapshot = {}, previous = {}, changed = [];
+        /* 浏览器独立预览时没有宿主注入的主题变量，给尺规一组中性兜底值 */
+        var R_FB = [10, 6, 8, 10, 14, 18, 22, 26];
+        var S_FB = [2, 4, 8, 12, 16, 24, 32, 48, 64];
+        var T_FB = [11, 12, 14, 16, 18, 20, 24];
+        var L_FB = [16, 16, 20, 24, 28, 28, 32];
+
+        function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+        function labels(box, names) {
+          box.textContent = "";
+          names.forEach(function (n) {
+            var s = document.createElement("span"); s.className = "tl-label";
+            s.textContent = n.replace("--radius", "r").replace("--spacing-", "s") + "=" + (snapshot[n] || "—");
+            box.appendChild(s);
+          });
+        }
+        function renderRulers() {
+          var r = CxDemo.el("tl-radius"); r.textContent = "";
+          RADIUS.forEach(function (n, i) {
+            var d = document.createElement("div"); d.className = "tl-box";
+            d.style.borderRadius = "var(" + n + ", " + R_FB[i] + "px)"; d.title = n + " = " + (snapshot[n] || "—");
+            d.textContent = n.replace("--radius", "r") || "r"; r.appendChild(d);
+          });
+          labels(CxDemo.el("tl-radius-labels"), RADIUS);
+          var s = CxDemo.el("tl-spacing"); s.textContent = "";
+          SPACING.forEach(function (n, i) {
+            var d = document.createElement("div"); d.className = "tl-bar";
+            d.style.width = "var(" + n + ", " + S_FB[i] + "px)"; d.title = n + " = " + (snapshot[n] || "—"); s.appendChild(d);
+          });
+          labels(CxDemo.el("tl-spacing-labels"), SPACING);
+          var t = CxDemo.el("tl-type"); t.textContent = "";
+          FONT_SIZES.forEach(function (n, i) {
+            var d = document.createElement("span");
+            d.style.fontSize = "var(" + n + ", " + T_FB[i] + "px)";
+            d.style.lineHeight = "var(--line-height-" + n.replace("--font-size-", "") + ", " + L_FB[i] + "px)";
+            d.title = n + " = " + (snapshot[n] || "—"); d.textContent = "Aa 中"; t.appendChild(d);
+          });
+          var w = CxDemo.el("tl-weight"); w.textContent = "";
+          [["normal", "--font-weight-normal", 400], ["medium", "--font-weight-medium", 500], ["semibold", "--font-weight-semibold", 600]].forEach(function (p) {
+            var d = document.createElement("span"); d.style.fontWeight = "var(" + p[1] + ", " + p[2] + ")";
+            d.style.fontSize = "var(--font-size-lg, 18px)"; d.textContent = p[0] + " 中文 123"; w.appendChild(d);
+          });
+          var f = CxDemo.el("tl-fonts"); f.textContent = "";
+          [["sans → Aa 中文 123", "--font-sans", "system-ui"], ["mono → 0x1F 42", "--font-mono", "monospace"]].forEach(function (p) {
+            var d = document.createElement("span"); d.style.fontFamily = "var(" + p[1] + ", " + p[2] + ")";
+            d.style.fontSize = "var(--font-size-sm, 14px)"; d.textContent = p[0]; f.appendChild(d);
+          });
+        }
+        function renderColors() {
+          var colors = CxDemo.el("tl-colors"); colors.textContent = "";
+          COLORS.forEach(function (n) {
+            var v = css(n), wrap = document.createElement("div"); wrap.className = "cx-swatch";
+            var chip = document.createElement("div"); chip.className = "cx-swatch__chip"; chip.style.background = v || "var(--cx-muted)";
+            var name = document.createElement("div"); name.className = "cx-swatch__name"; name.title = n + " = " + v; name.textContent = n;
+            wrap.append(chip, name); colors.appendChild(wrap);
+          });
+          [["tl-chart", CHARTS], ["tl-sidebar", SIDEBAR]].forEach(function (p) {
+            var box = CxDemo.el(p[0]); box.textContent = "";
+            p[1].forEach(function (n) {
+              var i = document.createElement("i"); i.style.background = css(n) || "var(--cx-muted)"; i.title = n + " = " + css(n); box.appendChild(i);
+            });
+          });
+        }
+        function renderGroups() {
+          var holder = CxDemo.el("tl-token-groups"); holder.textContent = "";
+          Object.keys(GROUPS).forEach(function (g) {
+            var card = document.createElement("div"); card.className = "cx-card cx-card--flat tl-group";
+            var title = document.createElement("div"); title.className = "tl-group__title"; title.textContent = g + " 令牌 · " + GROUPS[g].length;
+            card.appendChild(title);
+            GROUPS[g].forEach(function (n) {
+              var row = document.createElement("div"); row.className = "tl-token";
+              var a = document.createElement("span"); a.className = "tl-token__name"; a.textContent = n;
+              var b = document.createElement("span"); b.className = "tl-token__value" + (changed.indexOf(n) >= 0 ? " is-changed" : "");
+              b.title = snapshot[n] || "—"; b.textContent = snapshot[n] || "—（回落默认基调）";
+              row.append(a, b); card.appendChild(row);
+            });
+            holder.appendChild(card);
+          });
+        }
+        function drawDiff() {
+          var box = CxDemo.el("tl-diff");
+          if (!changed.length) { box.textContent = "与上次快照一致（" + ALL.length + " 个变量均未变化）。"; return; }
+          box.textContent = "较上次采样变化 " + changed.length + " 个变量：\n" + changed.slice(0, 40).map(function (n) {
+            return "  " + n + "  " + (previous[n] || "—") + "  →  " + (snapshot[n] || "—");
+          }).join("\n") + (changed.length > 40 ? "\n  … 其余 " + (changed.length - 40) + " 项" : "");
+        }
+        function sample() {
+          previous = snapshot; snapshot = {};
+          ALL.forEach(function (n) { snapshot[n] = css(n); });
+          changed = Object.keys(previous).length ? ALL.filter(function (n) { return previous[n] !== snapshot[n]; }) : [];
+          renderRulers(); renderColors(); renderGroups(); drawDiff();
+          var now = new Date().toLocaleTimeString();
+          CxDemo.el("tl-time").textContent = "采样于 " + now;
+          drawCanvas();
+          CxDemo.log("cx-log", "采样 " + ALL.length + " 个公开变量 · 变化 " + changed.length + " 项 · " + Object.keys(GROUPS).length + " 个分组", "ok");
+          if (api) api.storage.write({ path: "theme-lab/last-sample", content: now }).catch(function () {});
+        }
+        function drawCanvas() {
+          var c = CxDemo.el("tl-canvas"), ctx = c.getContext("2d");
+          c.width = c.clientWidth * devicePixelRatio; c.height = c.clientHeight * devicePixelRatio;
+          ctx.scale(devicePixelRatio, devicePixelRatio);
+          var w = c.clientWidth, h = c.clientHeight;
+          ctx.clearRect(0, 0, w, h);
+          var primary = css("--primary") || "#2a2f38", accent = css("--accent") || "#eef0f3", ring = css("--ring") || "#888";
+          for (var i = 0; i < 28; i += 1) {
+            var x = 12 + i * (w - 24) / 28;
+            var bh = 14 + Math.abs(Math.sin(i * 0.55)) * (h - 34);
+            ctx.fillStyle = i % 5 === 0 ? ring : (i % 2 === 0 ? primary : accent);
+            ctx.globalAlpha = 0.35 + (i % 5) * 0.12;
+            ctx.fillRect(x, h - 10 - bh, Math.max(3, (w - 24) / 28 - 4), bh);
+          }
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = css("--muted-foreground") || "#888";
+          ctx.font = "10px " + (css("--font-mono") || "monospace");
+          ctx.fillText("var(--primary) · var(--accent) · var(--ring)", 12, 16);
+        }
+        function caps() {
+          var list = [
+            ["Canvas 2D", Boolean(document.createElement("canvas").getContext)],
+            ["Web Worker", typeof Worker !== "undefined"],
+            ["requestAnimationFrame", typeof requestAnimationFrame === "function"],
+            ["ArrayBuffer / structuredClone", typeof ArrayBuffer !== "undefined"],
+            ["WebGPU", Boolean(navigator.gpu)],
+            ["localStorage", typeof localStorage !== "undefined"],
+            ["window.cogx", Boolean(api)]
+          ];
+          var box = CxDemo.el("tl-caps"); box.textContent = "";
+          list.forEach(function (p) {
+            var tr = document.createElement("tr");
+            var a = document.createElement("td"); a.textContent = p[0];
+            var b = document.createElement("td"); b.className = "cx-mono"; b.style.color = p[1] ? "var(--cx-ok)" : "var(--cx-muted-fg)"; b.textContent = p[1] ? "可用" : "不可用";
+            tr.append(a, b); box.appendChild(tr);
+          });
+        }
+        function probeGpu() {
+          if (!navigator.gpu) { CxDemo.el("tl-gpu").textContent = "当前环境不支持 WebGPU（可忽略）"; return; }
+          navigator.gpu.requestAdapter().then(function (adapter) {
+            CxDemo.el("tl-gpu").textContent = adapter ? "已获取 GPU 适配器" : "未获取到适配器";
+          }).catch(function (e) { CxDemo.el("tl-gpu").textContent = CxDemo.errText(e); });
+        }
+        /* 内联 Worker：分块统计素数，不阻塞主线程 rAF 计数 */
+        var worker = null, frames = 0;
+        (function frame() { frames += 1; CxDemo.el("tl-frames").textContent = String(frames); requestAnimationFrame(frame); })();
+        function startWorker() {
+          if (worker) return;
+          var source = "onmessage = function (e) { var limit = e.data; var n = 0; for (var i = 2; i <= limit; i++) { var p = true; for (var j = 2; j * j <= i; j++) { if (i % j === 0) { p = false; break; } } if (p) n++; } postMessage(n); };";
+          var blob = new Blob([source], { type: "text/javascript" });
+          worker = new Worker(URL.createObjectURL(blob));
+          worker.onmessage = function (e) {
+            CxDemo.el("tl-primes").textContent = String(e.data);
+            CxDemo.log("cx-log", "Worker 完成：≤ 60000 的素数共 " + e.data + " 个", "ok");
+            stopWorker();
+          };
+          worker.postMessage(60000);
+          CxDemo.log("cx-log", "Web Worker 已启动（内联脚本）", "info");
+        }
+        function stopWorker() { if (worker) { worker.terminate(); worker = null; CxDemo.log("cx-log", "Worker 已终止", "warn"); } }
+
+        sample(); caps(); probeGpu();
+        CxDemo.bindAll({
+          "tl-sample": function () { sample(); },
+          "tl-diff-btn": function () { drawDiff(); CxDemo.log("cx-log", "主题差异：" + changed.length + " 个变量较上次变化", "info"); },
+          "tl-export": function () {
+            if (!api) return;
+            return api.storage.write({ path: "theme-lab/snapshot.json", content: snapshot })
+              .then(function () { CxDemo.log("cx-log", "快照已写入 storage（" + ALL.length + " 个变量）", "ok"); });
+          },
+          "tl-tokens": function () {
+            if (!api) return;
+            return api.fetch({ url: "./assets/tokens.json" }).then(async function (r) {
+              CxDemo.log("cx-log", "tokens.json status " + r.status + " · " + Object.keys((await r.json()).groups).length + " 个分组", "ok");
+            });
+          },
+          "tl-notify": function () {
+            if (!api) return;
+            return api.notify({ title: "主题检视台", body: "变量采样完成", data: { vars: ALL.length } });
+          },
+          "tl-worker": startWorker,
+          "tl-worker-stop": stopWorker,
+          "log-clear": function () { CxDemo.clearLog("cx-log"); }
+        });
+        if (api) {
+          api.storage.read({ path: "theme-lab/last-sample" }).then(function (r) { CxDemo.el("tl-last").textContent = "上次采样时间（storage）：" + r.content; }).catch(function () {});
+          var off = api.shortcuts.on("theme-resample", function () { CxDemo.log("cx-log", "局部快捷键重新采样", "info"); sample(); });
+          window.addEventListener("beforeunload", function () { off(); stopWorker(); });
+          CxDemo.watchHost("cx-log", function (p) { if (p.event === "visibility-change" && p.data && p.data.visible) sample(); });
+        }
+      });
+    </script>
+  </body>
+</html>

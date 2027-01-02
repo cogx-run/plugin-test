@@ -1,0 +1,12 @@
+{
+  "spec": "theme.md 公开变量在 Weblet 中的 --cogx- 前缀形式",
+  "groups": {
+    "颜色": ["--cogx-background", "--cogx-foreground", "--cogx-card", "--cogx-primary", "--cogx-border", "--cogx-ring"],
+    "圆角": ["--cogx-radius", "--cogx-radius-sm", "--cogx-radius-md", "--cogx-radius-lg", "--cogx-radius-xl", "--cogx-radius-2xl", "--cogx-radius-3xl", "--cogx-radius-4xl"],
+    "字体字号": ["--cogx-font-sans", "--cogx-font-mono", "--cogx-font-weight-medium", "--cogx-font-size-sm", "--cogx-line-height-base"],
+    "间距": ["--cogx-spacing-sm", "--cogx-spacing-md", "--cogx-spacing-lg", "--cogx-spacing-xl"],
+    "窗口外壳": ["--cogx-window-background", "--cogx-titlebar-gradient", "--cogx-surface-texture", "--cogx-titlebar-height"],
+    "图表与侧栏": ["--cogx-chart-1", "--cogx-sidebar", "--cogx-sidebar-accent"]
+  },
+  "rules": ["前缀变量避免覆盖站点自身变量", "cogx-base.css 的 reset 位于 @layer base", ".cogx-* 公开工具类放在层外", "主题切换时导航栏与文档基础样式热更新"]
+}

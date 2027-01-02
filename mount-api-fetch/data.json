@@ -1,5 +1,0 @@
-{
-  "name": "CogX 本地 fetch 演示",
-  "items": ["storage", "timer", "fetch"],
-  "note": "这个文件位于插件目录内，通过 cogx.fetch({ url: \"./data.json\" }) 读取"
-}
